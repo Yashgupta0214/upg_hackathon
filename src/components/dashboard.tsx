@@ -156,7 +156,7 @@ export function Dashboard() {
   const area = demoAreas[areaKey];
   const metrics = area.metrics.map((metric) => {
     const observation = feed?.observations.find((item) => metric.kind === "air" ? item.metric.toLowerCase() === "aqi" : metric.kind === "heat" ? item.metric.toLowerCase() === "temperature" : false);
-    if (!feed?.apiConnected || !observation) return metric;
+    if (!feed || (!feed.apiConnected && !feed.cachedAt) || !observation) return metric;
     const value = observation.value_numeric ?? observation.value_text ?? metric.value;
     const unit = observation.unit || (observation.metric.toLowerCase() === "aqi" ? "AQI" : "");
     const updated = observation.observed_at ? ` · ${formatDate(observation.observed_at)}` : "";
@@ -165,8 +165,9 @@ export function Dashboard() {
   });
   const query = searchQuery.trim().toLocaleLowerCase();
   const matchesQuery = (...values: string[]) => !query || values.some((value) => value.toLocaleLowerCase().includes(query));
-  const areaAlerts = feed?.apiConnected ? feed.alerts : area.alerts;
-  const areaResources = feed?.apiConnected ? feed.resources : area.resources;
+  const hasFeedData = Boolean(feed && (feed.apiConnected || feed.cachedAt));
+  const areaAlerts = hasFeedData ? feed!.alerts : area.alerts;
+  const areaResources = hasFeedData ? feed!.resources : area.resources;
   const alerts = areaAlerts.filter((alert) => matchesQuery(alert.title, alert.detail, alert.area, alert.source, alert.label));
   const resources = areaResources.filter((resource) => matchesQuery(resource.name, resource.area, resource.availability));
   const sourceAlerts = alerts.filter((alert) => alert.category === "source");
@@ -287,7 +288,7 @@ export function Dashboard() {
               </div>
             </div>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <OfflineStatus language={language} />
+                <OfflineStatus language={language} cachedAt={feed?.cachedAt} />
               </div>
             <div className="mt-4 xl:hidden">
               <DashboardSearch value={searchQuery} onChange={setSearchQuery} placeholder={copy.search} />
@@ -300,7 +301,7 @@ export function Dashboard() {
             </nav>
           </header>
 
-          <DemoNotice label={feed?.apiConnected ? "API connected · source-labelled records" : copy.prototypeData} message={feed?.apiConnected ? "Alerts and resources come from the SafeSOS API. Latest readings may be fixture replays; the trend chart and local report count remain sample data." : copy.demoMessage} />
+          <DemoNotice label={feed?.apiConnected ? "API connected · source-labelled records" : feed?.cachedAt ? "Saved snapshot · may be outdated" : copy.prototypeData} message={feed?.apiConnected ? "Alerts and resources come from the SafeSOS API. Latest readings may be fixture replays; the trend chart and local report count remain sample data." : feed?.cachedAt ? `Showing data saved ${formatDate(feed.cachedAt)}. It may be outdated or expired; check the source and timestamps before acting. For immediate danger, call 112.` : copy.demoMessage} />
 
           <main id="main-content" className="w-full px-4 pb-20 pt-5 sm:px-7 sm:pt-7 xl:pb-10 2xl:px-10">
             <section id="overview" aria-labelledby="overview-title">

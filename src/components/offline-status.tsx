@@ -23,32 +23,10 @@ function getServerConnectivity() {
   return true;
 }
 
-function subscribeToCacheTime(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  window.addEventListener("safesos-cache-time", onChange);
-  return () => {
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener("safesos-cache-time", onChange);
-  };
-}
-
-function getCacheTime() {
-  try {
-    return window.localStorage.getItem("safesos-sample-cache-opened-at") ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function getServerCacheTime() {
-  return "";
-}
-
-export function OfflineStatus({ language }: { language: Language }) {
+export function OfflineStatus({ language, cachedAt }: { language: Language; cachedAt?: string }) {
   const copy = translations[language];
   const [queuedCount, setQueuedCount] = useState(0);
   const online = useSyncExternalStore(subscribeToConnectivity, getConnectivity, getServerConnectivity);
-  const cachedAt = useSyncExternalStore(subscribeToCacheTime, getCacheTime, getServerCacheTime);
 
   useEffect(() => {
     let mounted = true;
@@ -74,14 +52,6 @@ export function OfflineStatus({ language }: { language: Language }) {
       await syncAndRefresh();
     };
 
-    if (navigator.onLine) {
-      try {
-        window.localStorage.setItem("safesos-sample-cache-opened-at", new Date().toISOString());
-        window.dispatchEvent(new Event("safesos-cache-time"));
-      } catch {
-        // Offline state still works if the browser blocks local storage.
-      }
-    }
     void syncAndRefresh();
     window.addEventListener("online", handleOnline);
     return () => {

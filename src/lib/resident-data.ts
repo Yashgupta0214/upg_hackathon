@@ -7,12 +7,46 @@ export type SafetyObservation = { metric: string; value_numeric?: number | null;
 export type MapFeature = { id?: string; geometry?: { type: string; coordinates: unknown }; properties?: { headline?: string; hazard_type?: string; severity?: string } };
 export type MapConfig = { tile_url: string; attribution: string; attribution_url: string };
 export type ApiDashboard = { alerts: Array<{ id: string; hazard_type?: string; headline?: string; instruction?: string | null; severity?: string; issued_at?: string | null; expires_at?: string | null }>; resources: ApiResource[]; observations: SafetyObservation[] };
+export type ResidentFeed = { alerts: DemoAlert[]; resources: DemoResource[]; apiConnected: boolean; observations: SafetyObservation[]; mapFeatures: MapFeature[]; mapConfig: MapConfig | null; mapCenter: { latitude: number; longitude: number }; cachedAt?: string };
+
+type SavedResidentFeed = Omit<ResidentFeed, "apiConnected" | "cachedAt"> & { version: 1; cachedAt: string };
+const RESIDENT_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1_000;
+const cacheKey = (area: AreaKey) => `safesos-resident-snapshot-v1:${area}`;
+
+function saveResidentFeed(area: AreaKey, feed: Omit<ResidentFeed, "apiConnected" | "cachedAt">): string | undefined {
+  const cachedAt = new Date().toISOString();
+  try {
+    const saved: SavedResidentFeed = { ...feed, version: 1, cachedAt };
+    window.localStorage.setItem(cacheKey(area), JSON.stringify(saved));
+    return cachedAt;
+  } catch {
+    // Fresh API data remains usable if storage is unavailable or full.
+    return undefined;
+  }
+}
+
+function readResidentFeed(area: AreaKey): ResidentFeed | null {
+  try {
+    const raw = window.localStorage.getItem(cacheKey(area));
+    if (!raw) return null;
+    const saved: unknown = JSON.parse(raw);
+    if (!saved || typeof saved !== "object") return null;
+    const candidate = saved as Partial<SavedResidentFeed>;
+    const cachedAt = typeof candidate.cachedAt === "string" ? Date.parse(candidate.cachedAt) : NaN;
+    if (candidate.version !== 1 || !Number.isFinite(cachedAt) || Date.now() - cachedAt > RESIDENT_CACHE_MAX_AGE_MS || cachedAt > Date.now() + 60_000) return null;
+    if (!Array.isArray(candidate.alerts) || !Array.isArray(candidate.resources) || !Array.isArray(candidate.observations) || !Array.isArray(candidate.mapFeatures)) return null;
+    return { ...candidate, apiConnected: false, cachedAt: new Date(cachedAt).toISOString() } as ResidentFeed;
+  } catch {
+    return null;
+  }
+}
+
 const areas: Record<AreaKey, { lat: number; lon: number; bbox: string }> = {
   delhi: { lat: 28.5245, lon: 77.2066, bbox: "76.85,28.4,77.35,28.75" },
   "north-maharashtra": { lat: 20.0063, lon: 73.7900, bbox: "73.55,19.8,74.1,20.2" },
 };
 
-export async function loadResidentData(areaKey: AreaKey): Promise<{ alerts: DemoAlert[]; resources: DemoResource[]; apiConnected: boolean; observations: SafetyObservation[]; mapFeatures: MapFeature[]; mapConfig: MapConfig | null; mapCenter: { latitude: number; longitude: number } }> {
+export async function loadResidentData(areaKey: AreaKey): Promise<ResidentFeed> {
   const center = areas[areaKey];
   try {
     const dashboard = await apiData<ApiDashboard>(`/api/v1/dashboard?lat=${center.lat}&lon=${center.lon}&radius_m=12000`);
@@ -54,9 +88,11 @@ export async function loadResidentData(areaKey: AreaKey): Promise<{ alerts: Demo
       lastChecked: formatDate(resource.last_verified_at),
       trust: resource.last_verified_at ? "demo" as const : "stale" as const,
     }));
-    return { alerts, resources, apiConnected: true, observations: dashboard.observations, mapFeatures: map.features, mapConfig, mapCenter: { latitude: center.lat, longitude: center.lon } };
+    const feed = { alerts, resources, observations: dashboard.observations, mapFeatures: map.features, mapConfig, mapCenter: { latitude: center.lat, longitude: center.lon } };
+    const cachedAt = saveResidentFeed(areaKey, feed);
+    return { ...feed, apiConnected: true, cachedAt };
   } catch {
-    return { alerts: [], resources: [], apiConnected: false, observations: [], mapFeatures: [], mapConfig: null, mapCenter: { latitude: center.lat, longitude: center.lon } };
+    return readResidentFeed(areaKey) ?? { alerts: [], resources: [], apiConnected: false, observations: [], mapFeatures: [], mapConfig: null, mapCenter: { latitude: center.lat, longitude: center.lon } };
   }
 }
 

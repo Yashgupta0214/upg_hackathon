@@ -66,7 +66,7 @@ export const translations = {
     verifierTasks: "Verifier tasks",
     reviewQueue: "Review queue",
     mapDescription: "Illustration only. Listed locations are sample information, not live map results.",
-    cacheOpened: "Sample snapshot cached",
+    cacheOpened: "Saved data snapshot",
   },
   hi: {
     overview: "अवलोकन",
@@ -133,7 +133,7 @@ export const translations = {
     verifierTasks: "सत्यापन कार्य",
     reviewQueue: "समीक्षा कतार",
     mapDescription: "केवल चित्रण। सूचीबद्ध स्थान नमूना जानकारी हैं, लाइव मानचित्र परिणाम नहीं।",
-    cacheOpened: "नमूना स्नैपशॉट कैश किया",
+    cacheOpened: "सहेजे गए डेटा का समय",
   },
   mr: {
     overview: "आढावा",
@@ -200,6 +200,6 @@ export const translations = {
     verifierTasks: "पडताळणी कामे",
     reviewQueue: "तपासणी रांग",
     mapDescription: "फक्त चित्रण. दाखवलेली ठिकाणे नमुना माहिती आहेत, थेट नकाशा परिणाम नाहीत.",
-    cacheOpened: "नमुना स्नॅपशॉट कॅश केला",
+    cacheOpened: "जतन केलेल्या माहितीची वेळ",
   },
 } as const;

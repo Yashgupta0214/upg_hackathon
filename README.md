@@ -16,6 +16,10 @@ pnpm dev
 
 Demo records are synthetic and labelled. Public source ingestion and provider-backed notifications are not connected. `web/` retains the original Person 1 UI while the integrated version is reviewed.
 
+## Offline behavior
+
+The resident dashboard saves the last successful API snapshot separately for Delhi and North Maharashtra for up to 24 hours. Previously retrieved guidance is cached locally by an opaque question key for up to 7 days; when a request fails, only an exact matching question and language can use that saved answer. Cached records are labelled with their save time because alerts or instructions may have changed. Reports can be queued on the device and retried when connectivity returns. Offline caching does not deliver new alerts, push notifications, or SMS; those require a working network and configured delivery providers.
+
 ## Project guides
 
 - [`PRODUCT.md`](PRODUCT.md) — confirmed product truth and constraints
