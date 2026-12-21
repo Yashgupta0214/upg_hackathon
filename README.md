@@ -15,6 +15,7 @@ SafeSOS is a hyperlocal safety web application for everyday risks and emergencie
 - [Prototype, rollout and references](docs/safesos/08-prototype-rollout-and-references.md)
 - [Four-person team plan](docs/safesos/09-team-plan.md)
 - [Versioned stack, cross-platform setup and Railway hosting](docs/safesos/10-development-and-railway.md)
+- [Person 2 backend progress and local setup](docs/safesos/11-backend-progress.md)
 
 ## Prototype direction
 
