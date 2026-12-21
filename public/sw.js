@@ -40,3 +40,15 @@ self.addEventListener("fetch", (event) => {
     }),
   );
 });
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url ?? "/", self.location.origin);
+  const destination = url.origin === self.location.origin ? url.href : self.location.origin;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const appWindow = clients.find((client) => new URL(client.url).origin === self.location.origin);
+      return appWindow ? appWindow.focus() : self.clients.openWindow(destination);
+    }),
+  );
+});
