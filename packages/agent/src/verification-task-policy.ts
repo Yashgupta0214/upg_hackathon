@@ -48,6 +48,7 @@ export function applyVerificationTaskTransition(
     if (command.actorId !== current.assignee.userId || command.actorRole !== current.assignee.role) {
       throw new Error("Only the assigned human verifier can accept or submit this task.");
     }
+    if (!current.assignee.isActive) throw new Error("An inactive verifier cannot accept or submit a task.");
   }
   if (command.nextStatus === "submitted") {
     if (!command.response?.outcome.trim()) throw new Error("A verification outcome is required.");

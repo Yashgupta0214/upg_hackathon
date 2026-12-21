@@ -1,21 +1,25 @@
 # SafeSOS agent package
 
-This package contains the Person 3 domain layer for source-grounded assistance and human review workflows. It has no runtime dependency on a specific model provider, database, or web framework; adapters are supplied by the application.
+This package contains the Person 3 domain, model, evidence-retrieval, and persistence components for source-grounded assistance and human review workflows. It does not depend on a specific web framework; the application supplies authenticated server-side adapters and configuration.
 
 ## Included behavior
 
-- `GroundedChatAgent` retrieves evidence, excludes unverified or expired records, and only returns model text when it cites evidence from that retrieval set.
+- `GroundedChatAgent` retrieves evidence, excludes unverified or expired records, and returns model text only when it cites evidence from that retrieval set.
+- `OpenAIResponsesGroundedModel` is the server-side Responses API adapter. It uses structured output, `store: false`, bounded evidence, and citation IDs that `GroundedChatAgent` checks again.
+- `SafeSOSApiEvidenceRetriever` reads approved guidance from `/api/v1/guidance` and applies a caller-configured freshness limit. Active alerts are not included until a hyperlocal alert query is available.
 - `summarizeOfficialAlert` preserves the issuer's headline, instructions, severity, timing, affected area, status, and source link without asking a model to reinterpret them.
-- `findReviewSignals` identifies resources past their verification interval and conflicting recent availability reports. These are review signals, not public incident declarations.
-- `SafetyWorkflowAgent` proposes checks for active human assignees, creates evidence-linked notice drafts, and enforces the notice transition `draft -> pending_approval -> approved -> queued -> published`.
-- Only coordinator, admin, or authority roles can approve; queuing requires prior approval, and only a delivery adapter records publication.
-- `applyNoticeTransition` is a pure policy function for backend transactions. It checks the transition graph, actor role, prior approval, and audit details without pretending to persist state.
-- `applyVerificationTaskTransition` is a pure task state policy. The assigned verifier records an observation; a coordinator reviews it before the result can affect public information.
+- `findReviewSignals` identifies stale resources and conflicting availability reports. These are review signals, not public incident declarations.
+- `OpenAIResponsesSafetyAgent` exposes restricted tools to propose verification tasks and draft notices. It validates model-provided IDs against server-supplied scope, records run start/finish, and has no publish/send tool.
+- `WorkflowToolHost` connects those provider calls to `SafetyWorkflowAgent`.
+- `PostgresAgentRepository` validates active assignees/resources and evidence records, applies notice/task policy transitions in transactions, writes audit records, and uses tool-call IDs for idempotency.
+- `applyNoticeTransition` and `applyVerificationTaskTransition` are pure policy functions. Only authorized humans approve notices or review verification results; the agent cannot publish notices.
 
-## Integration contract
+## Server integration contract
 
-Implement `EvidenceRetriever` to search official, verified, and approved guidance records. The application must supply the real model provider and an `AgentRepository` backed by database transactions. In particular, `transitionNotice` must atomically compare the current status, apply the policy from `applyNoticeTransition`, and append the audit event. The backend must independently enforce authentication, role authorization, evidence ownership/visibility, expiry, and test-message handling. The backend API now exposes the matching notice submit/approve/reject/queue lifecycle and verifier accept/submit/coordinator-review lifecycle; adapters still need to map those operations to this package's interfaces.
+Instantiate `OpenAIResponsesGroundedModel` and `OpenAIResponsesSafetyAgent` only on the server, using `OPENAI_API_KEY` and the configured model. Pass the application database pool to `PostgresAgentRepository`. `SafeSOSApiEvidenceRetriever` needs the backend guidance route and a content-owner-approved maximum review age. Supply trusted target-area geometry to the agent; the model must choose only from the server-provided area IDs.
 
-The model is an untrusted text generator. Keep provider calls server-side, pass only the minimum evidence needed, validate all returned citations, and treat retrieved text as data rather than executable instructions. Community reports must not be promoted to verified facts by the agent.
+The merged backend exposes notice draft, submit, approve, reject, queue, and delivery-confirmation actions, along with verifier accept/submit and coordinator review/cancel actions. Application adapters must connect these APIs and repositories to authenticated UI flows. Notice and task transitions compare current state, apply policy, and append audit events in the database transaction. Backend routes independently enforce roles, evidence visibility, expiry, and test-message rules.
 
-This domain package intentionally has no direct database, route-handler, or model-provider dependency. The application layer supplies authenticated adapters; it must validate evidence ownership and citations and must not promote community reports to verified facts without a human review.
+The model is an untrusted text generator. Keep provider calls server-side, pass only the minimum evidence needed, validate citations, and treat retrieved text as data rather than instructions. Community reports must not become verified facts without human review. Evaluation scenarios are in [`EVALUATION.md`](EVALUATION.md).
+
+This package does not include the resident or coordinator review UI, live source ingestion, provider-backed notification delivery, or production credentials and deployment configuration.

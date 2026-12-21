@@ -144,10 +144,21 @@ export interface HumanAssignee {
 export interface VerificationTaskProposal {
   resourceId: string;
   assignee: HumanAssignee;
-  title: string;
+  taskType: string;
   prompt: string;
   evidenceIds: string[];
   dueAt?: string;
+}
+
+export interface GeoJsonMultiPolygon {
+  type: "MultiPolygon";
+  coordinates: number[][][][];
+}
+
+export interface AllowedTargetArea {
+  id: string;
+  label: string;
+  geometry: GeoJsonMultiPolygon;
 }
 
 export type VerificationTaskStatus = "open" | "accepted" | "submitted" | "reviewed" | "cancelled" | "expired";
@@ -185,7 +196,9 @@ export interface NoticeDraft {
   body: string;
   language: string;
   hazardType: HazardType;
+  targetAreaId: string;
   targetArea: string;
+  targetGeometry: GeoJsonMultiPolygon;
   expiresAt?: string;
   sourceEvidenceIds: string[];
   isTest: boolean;
@@ -208,14 +221,49 @@ export interface AuditEvent {
   entityId: string;
   reason?: string;
   occurredAt: string;
+  requestId?: string;
   metadata?: Record<string, unknown>;
 }
 
+export type AgentRunStatus = "running" | "completed" | "failed" | "needs_human";
+
+export interface AgentRunStart {
+  agentName: string;
+  triggerType: string;
+  triggerId?: string;
+  inputRefs: string[];
+  modelProvider: string;
+  modelName: string;
+  promptVersion: string;
+  startedAt: string;
+}
+
+export interface AgentRunFinish {
+  runId: string;
+  status: Exclude<AgentRunStatus, "running">;
+  outputSummary?: string;
+  proposedActions: Array<{ kind: string; id: string; status: string }>;
+  completedAt: string;
+  errorCode?: string;
+}
+
 export interface AgentRepository {
+  startAgentRun(input: AgentRunStart): Promise<{ id: string }>;
+  finishAgentRun(input: AgentRunFinish): Promise<void>;
   createVerificationTask(
     proposal: VerificationTaskProposal,
     audit: Omit<AuditEvent, "entityId">,
   ): Promise<{ id: string }>;
+  transitionVerificationTask(input: {
+    taskId: string;
+    expectedStatus: VerificationTaskStatus;
+    nextStatus: VerificationTaskStatus;
+    actorId: string;
+    actorRole: ActorRole;
+    occurredAt: string;
+    response?: VerificationTaskResponse;
+    reason?: string;
+  }): Promise<VerificationTaskRecord>;
   createNotice(
     notice: Omit<NoticeRecord, "id" | "status" | "approvedBy" | "approvedAt" | "publishedAt">,
     audit: Omit<AuditEvent, "entityId">,
@@ -232,7 +280,7 @@ export interface AgentRepository {
 }
 
 export interface EvidenceRetriever {
-  search(query: string, locationLabel?: string): Promise<SourceEvidence[]>;
+  search(query: string, locationLabel?: string, locale?: string): Promise<SourceEvidence[]>;
 }
 
 export interface Clock {
