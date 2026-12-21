@@ -1,0 +1,287 @@
+openapi: 3.1.0
+info:
+  title: SafeSOS backend API
+  version: 0.1.0
+  description: Implemented backend operations. Use demo-only records only in an explicitly configured demo environment. Auth is session-cookie based except scoped report access tokens.
+servers:
+  - url: /api/v1
+paths:
+  /alerts:
+    get:
+      summary: List currently active alerts
+      parameters:
+        - {name: hazard, in: query, schema: {type: string}}
+        - {name: bbox, in: query, description: west,south,east,north, schema: {type: string, example: "-118.5,33.5,-117.5,34.5"}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200': {description: Alert data and pagination}
+        '400': {description: Invalid query}
+        '503': {description: Database unavailable}
+  /alerts/{id}:
+    get:
+      summary: Read a public alert
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Alert data}
+        '400': {description: Invalid ID}
+        '404': {description: Alert not found or not public}
+        '503': {description: Database unavailable}
+  /resources:
+    get:
+      summary: List active resources
+      parameters:
+        - {name: type, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200': {description: Resource data and pagination}
+        '400': {description: Invalid query}
+        '503': {description: Database unavailable}
+  /guidance:
+    get:
+      summary: List approved safety guidance
+      parameters:
+        - {name: hazard, in: query, schema: {type: string}}
+        - {name: phase, in: query, schema: {type: string, enum: [before, during, after, everyday]}}
+        - {name: lang, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200': {description: Guidance data and pagination}
+        '400': {description: Invalid query}
+        '503': {description: Database unavailable}
+  /me:
+    get:
+      summary: Read the current linked resident profile
+      responses:
+        '200': {description: Current profile}
+        '401': {description: Authentication required}
+  /dashboard:
+    get:
+      summary: Get nearby alerts, resources, and observations
+      parameters:
+        - {name: lat, in: query, required: true, schema: {type: number, minimum: -90, maximum: 90}}
+        - {name: lon, in: query, required: true, schema: {type: number, minimum: -180, maximum: 180}}
+        - {name: radius_m, in: query, schema: {type: number, minimum: 100, maximum: 50000, default: 5000}}
+      responses:
+        '200': {description: Nearby dashboard data}
+  /locations/search:
+    get:
+      summary: Search indexed public resource locations
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, minLength: 2, maxLength: 120}}
+      responses:
+        '200': {description: Matching public resources}
+  /map/features:
+    get:
+      summary: Get GeoJSON alert and resource features
+      parameters:
+        - {name: west, in: query, required: true, schema: {type: number}}
+        - {name: south, in: query, required: true, schema: {type: number}}
+        - {name: east, in: query, required: true, schema: {type: number}}
+        - {name: north, in: query, required: true, schema: {type: number}}
+      responses:
+        '200': {description: GeoJSON FeatureCollection}
+  /reports:
+    post:
+      summary: Submit a community report
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '201': {description: Unverified report and scoped access token}
+        '400': {description: Invalid report}
+        '429': {description: Rate limit exceeded}
+  /reports/{id}:
+    get:
+      summary: Read report status using its scoped token
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Report-Access-Token, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Report status}
+        '404': {description: Not found}
+  /admin/reports:
+    get:
+      summary: List reports for coordinators, admins, and authorities
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [submitted, under_review, verified, rejected, merged, resolved]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200': {description: Paginated reports with location and verification status}
+        '400': {description: Invalid filter}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+        '503': {description: Service unavailable}
+  /reports/{id}/evidence:
+    post:
+      summary: Attach text or official-link evidence using the scoped token
+      responses:
+        '201': {description: Evidence recorded}
+  /preferences:
+    get:
+      summary: Read own preferences
+      responses:
+        '200': {description: Preference data}
+        '401': {description: Authentication required}
+    post:
+      summary: Update own preferences
+      responses:
+        '200': {description: Preferences updated}
+  /notifications:
+    get:
+      summary: List own notification deliveries
+      responses:
+        '200': {description: Notification history}
+        '401': {description: Authentication required}
+  /tasks:
+    get:
+      summary: List assigned tasks or coordinator queue
+      responses:
+        '200': {description: Task data}
+        '401': {description: Authentication required}
+        '403': {description: Insufficient role}
+  /tasks/{id}/response:
+    post:
+      summary: Submit a response to an assigned verification task
+      responses:
+        '200': {description: Response saved}
+        '401': {description: Authentication required}
+        '403': {description: Insufficient role}
+  /tasks/{id}/accept:
+    post:
+      summary: Accept an open task assigned to the current human verifier
+      responses:
+        '200': {description: Task accepted}
+        '401': {description: Authentication required}
+        '403': {description: Verifier access required}
+        '409': {description: Task is not assigned to the caller or is not open}
+  /admin/tasks/{id}/review:
+    post:
+      summary: Review a submitted verification result
+      responses:
+        '200': {description: Task reviewed with decision and reason recorded}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+        '409': {description: Task is not awaiting review}
+  /admin/tasks/{id}/cancel:
+    post:
+      summary: Cancel an open or accepted verification task with an audited reason
+      responses:
+        '200': {description: Task cancelled}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+        '409': {description: Task is not cancellable}
+  /chat:
+    post:
+      summary: Search approved guidance and return source links
+      responses:
+        '200': {description: Grounded guidance or no-match response}
+  /admin/reports/{id}/decision:
+    post:
+      summary: Verify, reject, or assign a report
+      responses:
+        '200': {description: Decision applied and audited}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+  /admin/alerts/drafts:
+    post:
+      summary: Create a notice draft
+      responses:
+        '201': {description: Draft created}
+  /admin/alerts/{id}/submit:
+    post:
+      summary: Submit a notice draft for human approval
+      responses:
+        '200': {description: Pending approval}
+  /admin/alerts/{id}/approve:
+    post:
+      summary: Approve a pending notice
+      responses:
+        '200': {description: Notice approved}
+  /admin/alerts/{id}/publish:
+    post:
+      summary: Confirm delivery of a queued notice using the delivery worker secret
+      parameters:
+        - {name: Authorization, in: header, required: true, description: Bearer token containing DELIVERY_WORKER_SECRET, schema: {type: string}}
+      responses:
+        '200': {description: Notice marked published after delivery confirmation}
+        '401': {description: Delivery worker authentication required}
+  /admin/alerts/{id}/reject:
+    post:
+      summary: Reject a notice awaiting approval
+      responses:
+        '200': {description: Notice rejected with reason audited}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+  /admin/alerts/{id}/queue:
+    post:
+      summary: Queue an approved, non-test, unexpired notice for delivery
+      responses:
+        '200': {description: Notice queued and in-app delivery rows created}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+  /admin/agent/run:
+    post:
+      summary: Run an evidence-grounded workflow agent as coordinator, admin, or authority
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [objective]
+              properties:
+                objective: {type: string, minLength: 8, maxLength: 2000}
+                locale: {type: string, minLength: 2, maxLength: 35, default: en-IN}
+      responses:
+        '200': {description: Agent summary and any human verification task proposals}
+        '400': {description: Invalid workflow request}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+        '503': {description: Agent or database unavailable}
+  /admin/alerts/{id}/cancel:
+    post:
+      summary: Cancel a notice
+      responses:
+        '200': {description: Notice cancelled}
+  /admin/audit-events:
+    get:
+      summary: Read audit events as admin or authority
+      responses:
+        '200': {description: Audit history}
+        '401': {description: Authentication required}
+        '403': {description: Admin access required}
+  /admin/source-health:
+    get:
+      summary: View source health as an admin or authority
+      responses:
+        '200': {description: Source health records}
+        '401': {description: Missing authenticated and linked identity}
+        '403': {description: Insufficient role}
+        '503': {description: Service unavailable}
+  /auth/{path}:
+    servers:
+      - {url: /api}
+    parameters:
+      - {name: path, in: path, required: true, description: Better Auth catch-all route, schema: {type: string}}
+    get:
+      summary: Better Auth session and account operations
+      responses:
+        '200': {description: Auth operation response}
+        '401': {description: Authentication required for protected operations}
+    post:
+      summary: Better Auth sign-up, sign-in, sign-out, and session operations
+      responses:
+        '200': {description: Auth operation response}
+        '400': {description: Invalid auth request}
+  /health:
+    servers:
+      - {url: /}
+    get:
+      summary: Railway health check
+      responses:
+        '200': {description: Service is healthy}

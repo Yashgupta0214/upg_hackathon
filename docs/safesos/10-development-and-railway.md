@@ -93,7 +93,7 @@ Create one Railway project with three services.
 
 | Service | Build/run | Networking |
 |---|---|---|
-| `safesos-web` | Next.js standalone output; health endpoint `/health` | Generated public Railway domain |
+| `safesos-web` | `pnpm build` then `pnpm start` (standalone server); health endpoint `/health` | Generated public Railway domain |
 | `safesos-worker` | Same build; start worker entry point | Private, no public domain |
 | `safesos-postgres` | `postgis/postgis:17-3.5` with persistent volume | Private service variable `DATABASE_URL` |
 
@@ -110,6 +110,7 @@ Use separate local, staging and production environments. Staging uses fixtures, 
 | `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY` | web/worker | Browser push subscription/signing |
 | `SMS_PROVIDER`, `SMS_API_KEY`, `SMS_SENDER_ID` | worker | Optional SMS adapter |
 | `DEMO_MODE` | web/worker | Prevents test records appearing as live emergencies |
+| `DELIVERY_WORKER_SECRET` | web/worker | Separate shared secret for delivery-worker publication confirmations |
 
 All secrets belong in Railway Variables or local ignored env files. Use a least-privileged database role. Configure SMS only with credentials, sender setup and recipient opt-in. SafeSOS web push/SMS do not equal Cell Broadcast.
 

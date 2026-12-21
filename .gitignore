@@ -1,1 +1,8 @@
+node_modules/
 .swift-module-cache
+.next/
+.env
+.env.local
+*.tsbuildinfo
+.npm-cache/
+.pnpm-store/
