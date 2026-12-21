@@ -86,7 +86,7 @@ export async function POST(request: Request) {
     if (recipients.rows[0].count > 0) {
       await client.query(
         `INSERT INTO notification_deliveries(notice_id, user_id, channel, idempotency_key, status)
-         SELECT $1, u.id, 'in_app', $1::text || ':' || u.id::text || ':in_app', 'queued'
+         SELECT $1::uuid, u.id, 'in_app', $1::text || ':' || u.id::text || ':in_app', 'queued'
            FROM app_users u
           WHERE u.is_active
          ON CONFLICT(idempotency_key) DO NOTHING`,

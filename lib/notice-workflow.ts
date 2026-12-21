@@ -81,7 +81,7 @@ export async function noticeAction(request: Request, id: string, action: NoticeA
     if (action === "queue") {
       await client.query(
         `INSERT INTO notification_deliveries(notice_id,user_id,channel,idempotency_key,status)
-         SELECT $1,u.id,'in_app',$1::text||':'||u.id::text||':in_app','delivered'
+         SELECT $1::uuid,u.id,'in_app',$1::text||':'||u.id::text||':in_app','delivered'
          FROM notices n JOIN app_users u ON u.is_active
          WHERE n.id=$1 AND (
            u.id=ANY(coalesce(n.target_user_ids,'{}'::uuid[]))
