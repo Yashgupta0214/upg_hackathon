@@ -30,7 +30,6 @@ import { AlertCard } from "@/components/alert-card";
 import { BrandMark } from "@/components/brand-mark";
 import { AlertDetailSheet } from "@/components/alert-detail-sheet";
 import { MonitoringChart } from "@/components/monitoring-chart";
-import { OfflineStatus } from "@/components/offline-status";
 import { ReportSheet } from "@/components/report-sheet";
 import { ResourceReadinessCard } from "@/components/resource-readiness-card";
 import { ResourceRow } from "@/components/resource-row";
@@ -420,9 +419,6 @@ export function Dashboard() {
                 </div>
               </div>
             </div>
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <OfflineStatus language={language} cachedAt={feed?.cachedAt} />
-              </div>
             <div className="mt-4 xl:hidden">
               <DashboardSearch value={searchQuery} onChange={setSearchQuery} placeholder={copy.search} />
             </div>
