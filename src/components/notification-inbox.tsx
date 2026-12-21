@@ -46,12 +46,14 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   const soundEnabled = useRef(false);
   const deviceAlertsEnabled = useRef(false);
 
-  const buzz = useCallback(() => {
-    const AudioContextConstructor = window.AudioContext;
-    if (!AudioContextConstructor) return;
+  const buzz = useCallback(async () => {
+    const AudioContextConstructor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextConstructor) return false;
+    try {
     const context = audioContext.current ?? new AudioContextConstructor();
     audioContext.current = context;
-    if (context.state === "suspended") void context.resume();
+    if (context.state === "suspended") await context.resume();
+    if (context.state !== "running") return false;
     const now = context.currentTime;
     for (const [index, frequency] of [880, 660, 880].entries()) {
       const start = now + index * 0.28;
@@ -60,12 +62,16 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       oscillator.type = "square";
       oscillator.frequency.value = frequency;
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.12, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.28, start + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
       oscillator.connect(gain);
       gain.connect(context.destination);
       oscillator.start(start);
       oscillator.stop(start + 0.2);
+    }
+    return true;
+    } catch {
+      return false;
     }
   }, []);
 
@@ -75,7 +81,6 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       body: item.body.slice(0, 240),
       icon: "/icon.svg",
       tag: `safesos-${item.notice_id}`,
-      silent: true,
       data: { url: window.location.origin },
     };
     try {
@@ -107,7 +112,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
         const nextIds = new Set(next.map((item) => item.id));
         const arrived = previousIds.current !== null && next.some((item) => !previousIds.current?.has(item.id));
         const freshItems = previousIds.current === null ? [] : next.filter((item) => !previousIds.current?.has(item.id));
-        if (arrived && soundEnabled.current) buzz();
+        if (arrived && soundEnabled.current) void buzz();
         if (deviceAlertsEnabled.current) {
           for (const item of freshItems) void showDeviceNotification(item);
         }
@@ -125,26 +130,36 @@ export function NotificationInbox({ userId }: { userId?: string }) {
 
   async function enableDeviceAlerts() {
     setDeviceMessage("");
+    soundEnabled.current = true;
+    setSoundOn(true);
+    const audioTest = buzz();
     if (!("Notification" in window)) {
-      setDeviceMessage("This browser does not support device notifications. Keep the dashboard open and enable the buzzer instead.");
+      const played = await audioTest;
+      setDeviceAlertsOn(false);
+      setDeviceMessage(played ? "The buzzer is on. This browser does not support system notifications; keep this page open for sound alerts." : "This browser does not support system notifications or audio alerts. Check the browser and device sound settings.");
       return;
     }
     let permission = window.Notification.permission;
+    let permissionRequest: Promise<NotificationPermission> | null = null;
     try {
-      if (permission === "default") permission = await window.Notification.requestPermission();
+      if (permission === "default") permissionRequest = window.Notification.requestPermission();
     } catch {
-      setDeviceMessage("The browser could not request notification permission. Check this site’s settings and try again.");
+      const played = await audioTest;
+      setDeviceMessage(played ? "The buzzer is on, but the browser could not request system notification permission." : "The browser could not enable device alerts. Check this site’s notification and sound settings.");
       return;
     }
+    try { if (permissionRequest) permission = await permissionRequest; }
+    catch { permission = "denied"; }
+    const played = await audioTest;
     if (permission !== "granted") {
       deviceAlertsEnabled.current = false;
       setDeviceAlertsOn(false);
-      setDeviceMessage(permission === "denied" ? "Notifications are blocked for this site. Allow them in your browser or device settings, then try again." : "Device notifications were not enabled.");
+      setDeviceMessage(permission === "denied" ? `${played ? "Buzzer is on. " : "Buzzer could not play. "}System notifications are blocked for this site. Allow them in browser or device settings.` : `${played ? "Buzzer is on." : "Turn up device media volume and check browser sound settings."} System notifications were not enabled.`);
       return;
     }
     deviceAlertsEnabled.current = true;
     setDeviceAlertsOn(true);
-    setDeviceMessage("Device alerts are enabled for this signed-in session. This test notification confirms they can appear on this device.");
+    setDeviceMessage(`${played ? "Buzzer played." : "Buzzer did not play; check device media volume and browser sound settings."} System notifications are enabled for this session. The test notification confirms they can appear on this device.`);
     await showDeviceNotification({ id: "test", notice_id: "safesos-test", status: "test", created_at: new Date().toISOString(), title: "SafeSOS device alerts enabled", body: "New disaster notices can appear here while SafeSOS is open." });
   }
 
@@ -153,7 +168,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     const next = !soundOn;
     setSoundOn(next);
     soundEnabled.current = next;
-    if (next) buzz();
+    if (next) void buzz();
   }
 
   function markRead(id: string) {
