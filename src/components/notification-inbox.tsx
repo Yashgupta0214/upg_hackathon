@@ -1,0 +1,148 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BellRing, ExternalLink, Volume2, VolumeX } from "lucide-react";
+import { apiData, formatDate } from "@/lib/api-client";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+
+type Notification = {
+  id: string;
+  notice_id: string;
+  status: string;
+  created_at: string;
+  title: string;
+  body: string;
+  expires_at?: string | null;
+  source_summary?: unknown;
+};
+
+function sourceLink(summary: unknown): { url: string; label: string } | null {
+  if (!Array.isArray(summary)) return null;
+  for (const item of summary) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const url = typeof record.source_url === "string" ? record.source_url : typeof record.url === "string" ? record.url : "";
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return { url: parsed.toString(), label: typeof record.title === "string" ? record.title : "View source information" };
+      }
+    } catch { /* Ignore malformed source metadata. */ }
+  }
+  return null;
+}
+
+export function NotificationInbox({ userId }: { userId?: string }) {
+  const [items, setItems] = useState<Notification[]>([]);
+  const [message, setMessage] = useState("");
+  const [soundOn, setSoundOn] = useState(false);
+  const [readIds, setReadIds] = useState<string[]>([]);
+  const previousIds = useRef<Set<string> | null>(null);
+  const audioContext = useRef<AudioContext | null>(null);
+  const soundEnabled = useRef(false);
+
+  const buzz = useCallback(() => {
+    const AudioContextConstructor = window.AudioContext;
+    if (!AudioContextConstructor) return;
+    const context = audioContext.current ?? new AudioContextConstructor();
+    audioContext.current = context;
+    if (context.state === "suspended") void context.resume();
+    const now = context.currentTime;
+    for (const [index, frequency] of [880, 660, 880].entries()) {
+      const start = now + index * 0.28;
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "square";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.12, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + 0.2);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!userId) return;
+    const readKey = `safesos-alert-read:${userId}`;
+    try {
+      setReadIds(JSON.parse(window.localStorage.getItem(readKey) ?? "[]") as string[]);
+    } catch { /* Keep preferences in memory when storage is unavailable. */ }
+
+    let active = true;
+    const refresh = async () => {
+      try {
+        const next = await apiData<Notification[]>("/api/v1/notifications");
+        if (!active) return;
+        const nextIds = new Set(next.map((item) => item.id));
+        const arrived = previousIds.current !== null && next.some((item) => !previousIds.current?.has(item.id));
+        if (arrived && soundEnabled.current) buzz();
+        previousIds.current = nextIds;
+        setItems(next);
+        setMessage("");
+      } catch {
+        if (active) setMessage("Notifications could not be refreshed. Check your connection and try again.");
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 20_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [buzz, userId]);
+
+  function toggleSound() {
+    if (!userId) return;
+    const next = !soundOn;
+    setSoundOn(next);
+    soundEnabled.current = next;
+    if (next) buzz();
+  }
+
+  function markRead(id: string) {
+    if (!userId) return;
+    const next = [...new Set([...readIds, id])];
+    setReadIds(next);
+    try { window.localStorage.setItem(`safesos-alert-read:${userId}`, JSON.stringify(next)); } catch { /* Keep the current view responsive. */ }
+  }
+
+  if (!userId || items.length === 0 && !message) return null;
+  const unread = items.filter((item) => !readIds.includes(item.id)).length;
+
+  return <section aria-label="Safety notifications" aria-live="polite" className="mx-auto w-full max-w-[1500px] px-4 pt-4 sm:px-7 2xl:px-10">
+    <Card className="rounded-2xl border-border shadow-none">
+      <CardContent className="p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><BellRing aria-hidden="true" className="size-5" /></span>
+            <div><h2 className="font-semibold">Safety notifications</h2><p className="text-xs text-muted-foreground">{unread} unread · refreshed every 20 seconds while this page is open</p></div>
+          </div>
+          <Button type="button" variant="outline" className="min-h-11" onClick={toggleSound} aria-pressed={soundOn}>
+            {soundOn ? <Volume2 aria-hidden="true" className="size-4" /> : <VolumeX aria-hidden="true" className="size-4" />}
+            {soundOn ? "Buzzer on" : "Enable buzzer"}
+          </Button>
+        </div>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">Sound plays only for new notices while this page is open. Enable the buzzer for this session to test it; browser settings may still block audio.</p>
+        {message ? <p role="status" className="mt-3 text-sm text-destructive">{message}</p> : null}
+        {items.length ? <ul className="mt-4 divide-y divide-border border-t border-border">{items.slice(0, 5).map((item) => {
+          const source = sourceLink(item.source_summary);
+          return <li key={item.id} className="py-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <h3 className="font-semibold">{item.title}</h3>
+              <Badge variant="outline" className="capitalize">{item.status.replaceAll("_", " ")}</Badge>
+            </div>
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{item.body}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+              <span>Received {formatDate(item.created_at)}</span>
+              {item.expires_at ? <span>Expires {formatDate(item.expires_at)}</span> : null}
+              {source ? <a href={source.url} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 font-semibold text-primary underline underline-offset-4">{source.label}<ExternalLink aria-hidden="true" className="size-3.5" /></a> : null}
+              {!readIds.includes(item.id) ? <button type="button" onClick={() => markRead(item.id)} className="min-h-8 font-medium text-foreground underline underline-offset-4">Mark as read</button> : <span>Read</span>}
+            </div>
+          </li>;
+        })}</ul> : <p className="mt-4 text-sm text-muted-foreground">No safety notifications have arrived yet.</p>}
+      </CardContent>
+    </Card>
+  </section>;
+}

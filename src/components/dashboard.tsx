@@ -48,6 +48,7 @@ import { apiData, formatDate, isOperator, isVerifier, type Profile } from "@/lib
 import { loadResidentData } from "@/lib/resident-data";
 import { GroundedHelp } from "@/components/grounded-help";
 import { MapPreview } from "@/components/map-preview";
+import { NotificationInbox } from "@/components/notification-inbox";
 
 const navigation = [
   { href: "#overview", key: "overview", icon: Activity },
@@ -300,6 +301,8 @@ export function Dashboard() {
               <Link href={profile ? "/account" : "/sign-in"} className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{profile ? "Account" : "Sign in"}</Link>
             </nav>
           </header>
+
+          <NotificationInbox userId={profile?.id} />
 
           <DemoNotice label={feed?.apiConnected ? "API connected · source-labelled records" : feed?.cachedAt ? "Saved snapshot · may be outdated" : copy.prototypeData} message={feed?.apiConnected ? "Alerts and resources come from the SafeSOS API. Latest readings may be fixture replays; the trend chart and local report count remain sample data." : feed?.cachedAt ? `Showing data saved ${formatDate(feed.cachedAt)}. It may be outdated or expired; check the source and timestamps before acting. For immediate danger, call 112.` : copy.demoMessage} />
 
