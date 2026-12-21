@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { GroundedChatAgent, OpenAIResponsesGroundedModel, SafeSOSApiEvidenceRetriever } from "../../../../packages/agent/src/index.js";
+import { GroundedChatAgent, OpenRouterResponsesGroundedModel, SafeSOSApiEvidenceRetriever } from "../../../../packages/agent/src/index.js";
 import { database } from "../../../../lib/db";
 import { errorResponse } from "../../../../lib/errors";
 
 const schema = z.object({
   question: z.string().trim().min(3).max(1000),
-  hazard: z.string().max(64).optional(),
-  language: z.string().max(35).default("en-IN"),
+  hazard: z.string().trim().min(1).max(64).optional(),
+  language: z.string().trim().min(2).max(35).default("en-IN"),
 }).strict();
 
 export const runtime = "nodejs";
@@ -17,23 +17,25 @@ export async function POST(request: Request) {
   if (!parsed.success) return errorResponse(400, "INVALID_QUESTION", "Question data is invalid.");
   const { question, hazard, language } = parsed.data;
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  const modelName = process.env.OPENAI_MODEL;
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  const modelName = process.env.OPENROUTER_MODEL;
   const appUrl = process.env.BETTER_AUTH_URL;
   const maxReviewAgeDays = Number(process.env.GUIDANCE_MAX_REVIEW_AGE_DAYS);
-  if (apiKey && modelName && appUrl && Number.isFinite(maxReviewAgeDays) && maxReviewAgeDays > 0) {
+  const modelConfigured = apiKey && modelName && appUrl && Number.isFinite(maxReviewAgeDays) && maxReviewAgeDays > 0;
+  if (modelConfigured) {
     try {
       const agent = new GroundedChatAgent(
         new SafeSOSApiEvidenceRetriever(appUrl, maxReviewAgeDays * 24 * 60 * 60 * 1_000),
-        new OpenAIResponsesGroundedModel(apiKey, modelName),
+        new OpenRouterResponsesGroundedModel(apiKey, modelName, appUrl),
       );
       const result = await agent.ask({
-        question: hazard ? `${question} ${hazard.replaceAll("_", " ")}` : question,
+        question: hazard ? `${question}\nHazard context: ${hazard}` : question,
         locale: language,
       });
       return NextResponse.json({ data: {
         answer: result.text,
         grounded: result.state === "grounded",
+        state: result.state,
         mode: "agent",
         sources: result.citations.map((citation) => ({
           id: citation.evidenceId,
@@ -70,7 +72,7 @@ export async function POST(request: Request) {
       sources: result.rows,
       grounded: result.rows.length > 0,
       mode: "retrieval",
-      note: apiKey ? "The model provider was unavailable; showing approved guidance matches." : "The model provider is not configured; showing approved guidance matches.",
+      note: modelConfigured ? "The model provider was unavailable. Showing approved guidance matches." : "The model provider is not configured. Showing approved guidance matches.",
     } }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return errorResponse(503, "SERVICE_UNAVAILABLE", "Guidance search unavailable.");

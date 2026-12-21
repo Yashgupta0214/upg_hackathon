@@ -191,6 +191,9 @@ importers:
       '@fontsource-variable/plus-jakarta-sans':
         specifier: ^5.3.1
         version: 5.3.1
+      '@openrouter/sdk':
+        specifier: ^1.5.264
+        version: 1.5.264
       better-auth:
         specifier: 1.7.31
         version: 1.7.31(@opentelemetry/api@1.9.1)(next@16.5.3(@babel/core@7.29.21)(@opentelemetry/api@1.9.1)(@types/node@24.10.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -860,6 +863,9 @@ packages:
   '@sindresorhus/merge-streams@4.0.0':
     resolution: {integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==}
     engines: {node: '>=18'}
+
+  '@openrouter/sdk@1.5.264':
+    resolution: {integrity: sha512-92c7SuVYEiGRtkPmvI1jChgjNXkvuCkrWzgKeewgSEjyflU68qLhSdEeEHPROmNuHXK2pYeACtJ2Kmn2PLdU8A==}
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -2740,6 +2746,10 @@ snapshots:
       - supports-color
 
   '@sindresorhus/merge-streams@4.0.0': {}
+
+  '@openrouter/sdk@1.5.264':
+    dependencies:
+      zod: 4.6.7
 
   '@standard-schema/spec@1.1.0': {}
 
