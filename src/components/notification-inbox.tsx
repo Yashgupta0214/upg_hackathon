@@ -53,6 +53,7 @@ export function NotificationInbox({ userId, aqiAlert }: { userId?: string; aqiAl
   const [deviceMessage, setDeviceMessage] = useState("");
   const [readIds, setReadIds] = useState<string[]>([]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
+  const [expanded, setExpanded] = useState(false);
   const [livePopup, setLivePopup] = useState<Notification | null>(null);
   const previousIds = useRef<Set<string> | null>(null);
   const dismissedIdsRef = useRef<Set<string>>(new Set());
@@ -561,55 +562,65 @@ export function NotificationInbox({ userId, aqiAlert }: { userId?: string; aqiAl
       </div>
     ) : null}
     <section aria-label="Safety notifications" aria-live="polite" className="mx-auto w-full max-w-[1500px] px-4 pt-4 sm:px-7 2xl:px-10">
-    <Card className="rounded-2xl border-border shadow-none">
-      <CardContent className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <Card className="rounded-lg border-border shadow-none">
+      <CardContent className="p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><BellRing aria-hidden="true" className="size-5" /></span>
-            <div className="min-w-0"><h2 className="font-semibold">Live safety alerts</h2><p className="text-xs text-muted-foreground">{unread} unread · instant live alerts (&lt;1s) (no login needed)</p></div>
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><BellRing aria-hidden="true" className="size-4" /></span>
+            <div className="min-w-0"><h2 className="text-sm font-semibold sm:text-base">Live safety alerts</h2><p className="text-xs text-muted-foreground">{unread} unread · instant buzzer &amp; phone alerts</p></div>
           </div>
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
-            <Button type="button" variant={deviceAlertsOn ? "secondary" : "default"} className="h-auto min-h-11 w-full whitespace-normal px-2.5 py-2 text-center text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-4 sm:text-sm sm:leading-normal" onClick={() => { void enableDeviceAlerts(); }} aria-pressed={deviceAlertsOn}>
-              <BellRing aria-hidden="true" className="size-4 shrink-0" /><span>{deviceAlertsOn ? "Device alerts on" : "Enable device alerts"}</span>
+            <Button type="button" variant={deviceAlertsOn ? "secondary" : "default"} className="h-auto min-h-9 w-full whitespace-normal px-2.5 py-1.5 text-center text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-3.5 sm:text-sm sm:leading-normal" onClick={() => { void enableDeviceAlerts(); }} aria-pressed={deviceAlertsOn}>
+              <BellRing aria-hidden="true" className="size-4 shrink-0" /><span>{deviceAlertsOn ? "Alerts on" : "Enable alerts"}</span>
             </Button>
-            <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal px-2.5 py-2 text-center text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-4 sm:text-sm sm:leading-normal" onClick={toggleSound} aria-pressed={soundOn}>
+            <Button type="button" variant="outline" className="h-auto min-h-9 w-full whitespace-normal px-2.5 py-1.5 text-center text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-3.5 sm:text-sm sm:leading-normal" onClick={toggleSound} aria-pressed={soundOn}>
               {soundOn ? <Volume2 aria-hidden="true" className="size-4 shrink-0" /> : <VolumeX aria-hidden="true" className="size-4 shrink-0" />}
-              <span>{soundOn ? "Buzzer on · click to stop" : "Test buzzer"}</span>
+              <span>{soundOn ? "Buzzer on" : "Test buzzer"}</span>
             </Button>
-            {buzzerPlaying ? <Button type="button" variant="destructive" className="h-auto min-h-11 w-full whitespace-normal px-2.5 py-2 text-center text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-4 sm:text-sm sm:leading-normal" onClick={stopBuzzer}>Stop buzzer</Button> : null}
-            {visibleItems.length > 0 ? <Button type="button" variant="ghost" className="h-auto min-h-11 w-full gap-1.5 whitespace-normal px-2.5 py-2 text-center text-xs leading-tight text-muted-foreground hover:text-destructive sm:w-auto sm:whitespace-nowrap sm:px-4 sm:text-sm sm:leading-normal" onClick={clearAllAlerts}><Trash2 aria-hidden="true" className="size-4 shrink-0" /><span>Clear all</span></Button> : null}
+            {buzzerPlaying ? <Button type="button" variant="destructive" className="h-auto min-h-9 w-full whitespace-normal px-2.5 py-1.5 text-center text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-3.5 sm:text-sm sm:leading-normal" onClick={stopBuzzer}>Stop buzzer</Button> : null}
+            {visibleItems.length > 0 ? <Button type="button" variant="ghost" className="h-auto min-h-9 w-full gap-1.5 whitespace-normal px-2.5 py-1.5 text-center text-xs leading-tight text-muted-foreground hover:text-destructive sm:w-auto sm:whitespace-nowrap sm:px-3 sm:text-sm sm:leading-normal" onClick={clearAllAlerts}><Trash2 aria-hidden="true" className="size-4 shrink-0" /><span>Clear all</span></Button> : null}
           </div>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">Instant buzzer &amp; phone alerts for new notices.</p>
-        {deviceMessage ? <p role="status" className="mt-2 break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">{deviceMessage}</p> : null}
-        {message ? <p role="status" className="mt-3 break-words text-sm text-destructive [overflow-wrap:anywhere]">{message}</p> : null}
-        {visibleItems.length ? <ul className="mt-4 divide-y divide-border border-t border-border">{visibleItems.slice(0, 5).map((item) => {
+        {deviceMessage ? <p role="status" className="mt-2 break-words text-xs text-muted-foreground [overflow-wrap:anywhere]">{deviceMessage}</p> : null}
+        {message ? <p role="status" className="mt-2 break-words text-xs text-destructive [overflow-wrap:anywhere]">{message}</p> : null}
+        {visibleItems.length ? <>
+          <ul className="mt-3 divide-y divide-border border-t border-border">{(expanded ? visibleItems.slice(0, 6) : visibleItems.slice(0, 1)).map((item) => {
           const source = sourceLink(item.source_summary);
-          return <li key={item.id} className="min-w-0 py-4">
+          return <li key={item.id} className="min-w-0 py-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 className="min-w-0 flex-1 break-words font-semibold [overflow-wrap:anywhere]">{item.title}</h3>
+              <h3 className="min-w-0 flex-1 break-words text-sm font-semibold [overflow-wrap:anywhere]">{item.title}</h3>
               <div className="flex max-w-full flex-wrap items-center gap-2">
                 <Badge variant="outline" className="capitalize">{item.status.replaceAll("_", " ")}</Badge>
                 <button
                   type="button"
                   onClick={() => dismissAlert(item.notice_id)}
                   aria-label={`Remove alert ${item.title}`}
-                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5 hover:text-destructive sm:min-h-8"
+                  className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5 hover:text-destructive"
                 >
                   <Trash2 aria-hidden="true" className="size-3.5 shrink-0" />
                   Remove
                 </button>
               </div>
             </div>
-            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{item.body}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-              <span>Received {formatDate(item.created_at)}</span>
+            <p className={`mt-1.5 whitespace-pre-wrap break-words text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere] sm:text-sm ${expanded ? "" : "line-clamp-2"}`}>{item.body}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+              <span>{formatDate(item.created_at)}</span>
               {item.expires_at ? <span>Expires {formatDate(item.expires_at)}</span> : null}
-              {source ? <a href={source.url} target="_blank" rel="noreferrer" className="inline-flex min-h-8 max-w-full items-center gap-1 break-words font-semibold text-primary underline underline-offset-4 [overflow-wrap:anywhere]"><span className="min-w-0 break-words [overflow-wrap:anywhere]">{source.label}</span><ExternalLink aria-hidden="true" className="size-3.5 shrink-0" /></a> : null}
-              {!readIds.includes(item.id) ? <button type="button" onClick={() => markRead(item.id)} className="min-h-9 font-medium text-foreground underline underline-offset-4 sm:min-h-8">Mark as read</button> : <span>Read</span>}
+              {source ? <a href={source.url} target="_blank" rel="noreferrer" className="inline-flex min-h-7 max-w-full items-center gap-1 break-words font-semibold text-primary underline underline-offset-4 [overflow-wrap:anywhere]"><span className="min-w-0 break-words [overflow-wrap:anywhere]">{source.label}</span><ExternalLink aria-hidden="true" className="size-3.5 shrink-0" /></a> : null}
+              {!readIds.includes(item.id) ? <button type="button" onClick={() => markRead(item.id)} className="min-h-7 font-medium text-foreground underline underline-offset-4">Mark as read</button> : <span>Read</span>}
             </div>
           </li>;
-        })}</ul> : <p className="mt-4 text-sm text-muted-foreground">No active alerts yet.</p>}
+        })}</ul>
+        {visibleItems.length > 1 ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((current) => !current)}
+            className="mt-1 text-xs font-semibold text-primary hover:underline"
+          >
+            {expanded ? "Show less" : `Show all ${Math.min(visibleItems.length, 6)} alerts`}
+          </button>
+        ) : null}
+        </> : null}
       </CardContent>
     </Card>
   </section>
