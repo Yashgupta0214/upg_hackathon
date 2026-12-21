@@ -185,6 +185,9 @@ importers:
 
   .:
     dependencies:
+      '@openrouter/sdk':
+        specifier: ^1.5.264
+        version: 1.5.264
       better-auth:
         specifier: 1.7.31
         version: 1.7.31(next@16.5.3(@types/node@24.10.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -592,6 +595,9 @@ packages:
   '@noble/hashes@2.5.1':
     resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
     engines: {node: '>= 20.19.0'}
+
+  '@openrouter/sdk@1.5.264':
+    resolution: {integrity: sha512-92c7SuVYEiGRtkPmvI1jChgjNXkvuCkrWzgKeewgSEjyflU68qLhSdEeEHPROmNuHXK2pYeACtJ2Kmn2PLdU8A==}
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -1232,6 +1238,10 @@ snapshots:
   '@noble/ciphers@2.5.0': {}
 
   '@noble/hashes@2.5.1': {}
+
+  '@openrouter/sdk@1.5.264':
+    dependencies:
+      zod: 4.6.7
 
   '@standard-schema/spec@1.1.0': {}
 

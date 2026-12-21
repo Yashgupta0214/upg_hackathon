@@ -1,4 +1,4 @@
-import type { AgentToolHost } from "./openai-tool-agent.js";
+import type { AgentToolHost } from "./openrouter-tool-agent.js";
 import type { SafetyWorkflowAgent } from "./workflow.js";
 
 /** Bridges provider function calls to the domain service and its real repository adapter. */
