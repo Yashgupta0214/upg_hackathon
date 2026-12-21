@@ -1,22 +1,32 @@
-# Person 2: backend progress
+# Person 2: backend implementation status
 
-This is the first implementation slice. The checked-in SQL creates the proposed core schema and PostGIS indexes. A transaction and advisory lock ensure the initial migration is applied once. The public alerts endpoints only return active or updated alerts whose effective and expiry times permit display; raw source payloads are never returned.
+This branch now contains the first usable backend foundation: three ordered SQL migrations, a PostGIS schema, Better Auth email/password sessions, server-side resident roles, read APIs, public report submission and scoped status tokens, verification tasks, coordinator decisions, notice approval and publication, audit records, and an in-app notification queue. High-impact notices require an authenticated coordinator/admin/authority; test notices cannot be published.
 
-## Start locally
+## Local setup
 
-Install Node 24.24.0, pnpm 12.30.1 and Docker Desktop using the development guide. Copy `.env.example` to `.env.local` and replace `BETTER_AUTH_SECRET` with a unique, high-entropy secret of at least 32 characters. Run `pnpm install --frozen-lockfile`, `docker compose up -d db`, then run `node --env-file=.env.local scripts/migrate.mjs` and `pnpm dev`. PostgreSQL is exposed only on localhost. `/health` checks the web process, not the database. The lockfile was generated with pnpm 11 and still needs confirmation with the pinned pnpm 12.
+Install Node 24.24.0, pnpm 12.30.1 and Docker Desktop using [the stack guide](10-development-and-railway.md). Copy `.env.example` to `.env.local`, replace each placeholder secret with a separate random secret of at least 32 characters, then run:
 
-The full dependency install and database migration have not yet been verified: large registry downloads fail with error 23, and the PostGIS image download is incomplete. Docker Desktop's engine was successfully started. Do not treat this slice as production-ready.
+```powershell
+pnpm install --frozen-lockfile
+docker compose up -d db
+node --env-file=.env.local scripts/migrate.mjs
+pnpm dev
+```
 
-## Available contracts
+To make a trusted local user an admin, sign them up, then run `node --env-file=.env.local scripts/set-role.mjs user@example.test admin`. The command audits the role grant. Never expose the database or admin script to browsers.
 
-- `GET /api/v1/alerts?hazard=heatwave&limit=20&offset=0` returns `{ data, pagination: { limit, offset } }`. Filters are optional; maximum limit is 100.
-- `GET /api/v1/alerts/{uuid}` returns `{ data }` or a stable error object. Only publicly visible alerts are returned.
-- `GET /api/v1/resources?type=&limit=&offset=` returns active resources; `GET /api/v1/guidance?hazard=&phase=&lang=&limit=&offset=` returns approved guidance. Both are unverified work in progress; geographic bounding boxes are not yet supported.
-- Better Auth is mounted at `/api/auth/*` with email/password. `GET /api/v1/admin/source-health` requires a session explicitly linked through `auth_user_links` to an active admin or authority. These changes have not yet been integration-tested and should not be exposed to real users. A trusted administrator must create role links; signups cannot choose a role.
-- Errors have `{ error: { code, message, request_id } }`. The API currently supports only these query parameters; bbox and status filtering remain to be implemented.
-- Database migrations live in `packages/database/migrations`; the shared query schema is in `packages/contracts/alerts.ts`.
+## API map
 
-## Next work
+The detailed operation list is in [`backend-api.yaml`](backend-api.yaml). Implemented areas include alerts, dashboard, map GeoJSON, public resource search/listing, approved guidance and grounded guidance lookup; authentication and `/me`; user preferences and notifications; report submission, scoped status and evidence; verifier task list/response; coordinator report decisions; notice draft, approve, publish and cancel; and admin source-health/audit views.
 
-Verify Better Auth and role enforcement, then add reporter-scoped access, report submission with idempotency and rate limiting, validated state transitions, transactional audit records and a guarded notification outbox. Add spatial filtering, fixtures, OpenAPI and seed data. Before use with real users, implement and verify row-level security, access controls, retention and the remaining safety requirements. The migration runner applies numbered SQL files in order.
+All protected routes resolve the Better Auth session and then the server-managed role link. User input cannot set roles. Reports are currently anonymous submissions with an HMAC-derived, idempotent access token, a 10-per-hour IP bucket, audit event and initial unverified incident. `x-real-ip` is used for the bucket; confirm Railway supplies this header before public deployment. Do not log or share report access tokens.
+
+Notice publication queues in-app deliveries only for explicit `target_user_ids`. Push and SMS provider delivery belongs to the notification worker integration and is not implemented here. Resource search matches the resources table; it is not a general geocoder. The chat endpoint retrieves approved text guidance and does not call a language model.
+
+## Verification and remaining work
+
+Validated locally on Node 24.24.0 and pnpm 12.30.1: frozen dependency installation, repeatable PostgreSQL/PostGIS migrations, TypeScript check, production webpack build, email/password sign-up and sign-in, resident report creation/readback, denial of resident admin access, and trusted admin role grant. Docker Desktop 4.103.0 runs the local PostGIS image.
+
+Before real-user use, still add provider-backed push/SMS delivery and retries, trusted proxy configuration/rate-limit cleanup, email verification/password reset delivery, broader authorization and abuse checks, RLS policies, retention/deletion jobs, geocoding/boundary data, seeded fixtures, and a privacy/security review. The source integrations and Railway deployment need their own credentials and configuration. Do not use real incident records until those controls are reviewed.
+
+The numbered SQL migration runner applies each file once under an advisory lock. Add future migrations as the next `NNNN_name.sql` file and keep the lockfile committed.

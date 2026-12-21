@@ -11,6 +11,7 @@ paths:
       summary: List currently active alerts
       parameters:
         - {name: hazard, in: query, schema: {type: string}}
+        - {name: bbox, in: query, description: west,south,east,north, schema: {type: string, example: "-118.5,33.5,-117.5,34.5"}}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
         - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
       responses:
@@ -51,6 +52,130 @@ paths:
         '200': {description: Guidance data and pagination}
         '400': {description: Invalid query}
         '503': {description: Database unavailable}
+  /me:
+    get:
+      summary: Read the current linked resident profile
+      responses:
+        '200': {description: Current profile}
+        '401': {description: Authentication required}
+  /dashboard:
+    get:
+      summary: Get nearby alerts, resources, and observations
+      parameters:
+        - {name: lat, in: query, required: true, schema: {type: number, minimum: -90, maximum: 90}}
+        - {name: lon, in: query, required: true, schema: {type: number, minimum: -180, maximum: 180}}
+        - {name: radius_m, in: query, schema: {type: number, minimum: 100, maximum: 50000, default: 5000}}
+      responses:
+        '200': {description: Nearby dashboard data}
+  /locations/search:
+    get:
+      summary: Search indexed public resource locations
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, minLength: 2, maxLength: 120}}
+      responses:
+        '200': {description: Matching public resources}
+  /map/features:
+    get:
+      summary: Get GeoJSON alert and resource features
+      parameters:
+        - {name: west, in: query, required: true, schema: {type: number}}
+        - {name: south, in: query, required: true, schema: {type: number}}
+        - {name: east, in: query, required: true, schema: {type: number}}
+        - {name: north, in: query, required: true, schema: {type: number}}
+      responses:
+        '200': {description: GeoJSON FeatureCollection}
+  /reports:
+    post:
+      summary: Submit a community report
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '201': {description: Unverified report and scoped access token}
+        '400': {description: Invalid report}
+        '429': {description: Rate limit exceeded}
+  /reports/{id}:
+    get:
+      summary: Read report status using its scoped token
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Report-Access-Token, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Report status}
+        '404': {description: Not found}
+  /reports/{id}/evidence:
+    post:
+      summary: Attach text or official-link evidence using the scoped token
+      responses:
+        '201': {description: Evidence recorded}
+  /preferences:
+    get:
+      summary: Read own preferences
+      responses:
+        '200': {description: Preference data}
+        '401': {description: Authentication required}
+    post:
+      summary: Update own preferences
+      responses:
+        '200': {description: Preferences updated}
+  /notifications:
+    get:
+      summary: List own notification deliveries
+      responses:
+        '200': {description: Notification history}
+        '401': {description: Authentication required}
+  /tasks:
+    get:
+      summary: List assigned tasks or coordinator queue
+      responses:
+        '200': {description: Task data}
+        '401': {description: Authentication required}
+        '403': {description: Insufficient role}
+  /tasks/{id}/response:
+    post:
+      summary: Submit a response to an assigned verification task
+      responses:
+        '200': {description: Response saved}
+        '401': {description: Authentication required}
+        '403': {description: Insufficient role}
+  /chat:
+    post:
+      summary: Search approved guidance and return source links
+      responses:
+        '200': {description: Grounded guidance or no-match response}
+  /admin/reports/{id}/decision:
+    post:
+      summary: Verify, reject, or assign a report
+      responses:
+        '200': {description: Decision applied and audited}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+  /admin/alerts/drafts:
+    post:
+      summary: Create a pending notice draft
+      responses:
+        '201': {description: Pending approval}
+  /admin/alerts/{id}/approve:
+    post:
+      summary: Approve a pending notice
+      responses:
+        '200': {description: Notice approved}
+  /admin/alerts/{id}/publish:
+    post:
+      summary: Publish an approved, non-test, unexpired notice
+      responses:
+        '200': {description: Notice published}
+  /admin/alerts/{id}/cancel:
+    post:
+      summary: Cancel a notice
+      responses:
+        '200': {description: Notice cancelled}
+  /admin/audit-events:
+    get:
+      summary: Read audit events as admin or authority
+      responses:
+        '200': {description: Audit history}
+        '401': {description: Authentication required}
+        '403': {description: Admin access required}
   /admin/source-health:
     get:
       summary: View source health as an admin or authority

@@ -7,9 +7,11 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "db:migrate": "node scripts/migrate.mjs"
+    "build": "next build --webpack",
+    "start": "node .next/standalone/server.js",
+    "db:migrate": "node scripts/migrate.mjs",
+    "check": "tsc --noEmit",
+    "admin:role": "node scripts/set-role.mjs"
   },
   "dependencies": {
     "next": "16.5.3",

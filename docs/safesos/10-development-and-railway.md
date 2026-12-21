@@ -93,7 +93,7 @@ Create one Railway project with three services.
 
 | Service | Build/run | Networking |
 |---|---|---|
-| `safesos-web` | Next.js standalone output; health endpoint `/health` | Generated public Railway domain |
+| `safesos-web` | `pnpm build` then `pnpm start` (standalone server); health endpoint `/health` | Generated public Railway domain |
 | `safesos-worker` | Same build; start worker entry point | Private, no public domain |
 | `safesos-postgres` | `postgis/postgis:17-3.5` with persistent volume | Private service variable `DATABASE_URL` |
 
