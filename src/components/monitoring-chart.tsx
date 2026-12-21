@@ -42,7 +42,7 @@ export function MonitoringChart({ areaLabel, values, language }: { areaLabel: st
           role="img"
           viewBox={`0 0 ${width} ${height}`}
         >
-          <title id={`${titleId}-title`}>{areaLabel} air quality replay trend</title>
+          <title id={`${titleId}-title`}>{`${areaLabel} air quality replay trend`}</title>
           <desc>Six simulated AQI snapshots. The latest sample is {latest}. This is not live monitoring data.</desc>
           <defs>
             <linearGradient id={`${titleId}-fill`} x1="0" x2="0" y1="0" y2="1">
