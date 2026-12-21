@@ -1,0 +1,20 @@
+{
+  "kind": "alert",
+  "external_id": "person4-mh-heat-001",
+  "is_test": true,
+  "hazard_type": "heatwave",
+  "event_name": "Practice heatwave",
+  "headline": "DEMO — Nashik heatwave exercise",
+  "description": "Fictional CAP replay for the North Maharashtra demo.",
+  "instruction": "Exercise only. Follow official sources for actual warnings.",
+  "issuer": "SafeSOS fictional demo",
+  "source_url": "https://example.test/safesos/cap-replay",
+  "severity": "severe",
+  "urgency": "expected",
+  "certainty": "likely",
+  "valid_hours": 24,
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [[[73.75,19.96],[73.83,19.96],[73.83,20.04],[73.75,20.04],[73.75,19.96]]]
+  }
+}

@@ -69,11 +69,19 @@ paths:
         '200': {description: Nearby dashboard data}
   /locations/search:
     get:
-      summary: Search indexed public resource locations
+      summary: Search public resources or demo localities
       parameters:
         - {name: q, in: query, required: true, schema: {type: string, minLength: 2, maxLength: 120}}
+        - {name: kind, in: query, schema: {type: string, enum: [resource, locality], default: resource}}
       responses:
-        '200': {description: Matching public resources}
+        '200': {description: Matching public resources or labelled demo locality centers}
+        '400': {description: Invalid query}
+  /map/config:
+    get:
+      summary: Get the public map tile URL template and attribution
+      responses:
+        '200': {description: Public tile template and attribution data}
+        '503': {description: Map settings unavailable}
   /map/features:
     get:
       summary: Get GeoJSON alert and resource features
@@ -223,6 +231,26 @@ paths:
         '200': {description: Notice queued and in-app delivery rows created}
         '401': {description: Authentication required}
         '403': {description: Coordinator access required}
+  /admin/agent/run:
+    post:
+      summary: Run an evidence-grounded workflow agent as coordinator, admin, or authority
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [objective]
+              properties:
+                objective: {type: string, minLength: 8, maxLength: 2000}
+                locale: {type: string, minLength: 2, maxLength: 35, default: en-IN}
+      responses:
+        '200': {description: Agent summary and any human verification task proposals}
+        '400': {description: Invalid workflow request}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+        '503': {description: Agent or database unavailable}
   /admin/alerts/{id}/cancel:
     post:
       summary: Cancel a notice
