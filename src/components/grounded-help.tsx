@@ -246,6 +246,11 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
                         <span className="block text-muted-foreground">
                           {source.source_name} · reviewed {source.reviewed_at ? new Date(source.reviewed_at).toLocaleDateString("en-IN") : "date unavailable"}
                         </span>
+                        {source.body_md ? (
+                          <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-foreground/90">
+                            {source.body_md}
+                          </p>
+                        ) : null}
                       </li>
                     ))}
                   </ul>
