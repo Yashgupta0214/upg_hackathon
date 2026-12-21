@@ -184,9 +184,11 @@ paths:
         '409': {description: Task is not cancellable}
   /chat:
     post:
-      summary: Search approved guidance and return source links
+      summary: Answer from fresh approved guidance and return validated source citations
       responses:
-        '200': {description: Grounded guidance or no-match response}
+        '200': {description: Grounded answer with citations, or an abstention when evidence is insufficient}
+        '400': {description: Invalid question}
+        '503': {description: Chat model or guidance service unavailable}
   /admin/reports/{id}/decision:
     post:
       summary: Verify, reject, or assign a report

@@ -13,7 +13,7 @@ Person 3's agent package provides source-grounded assistance and human-review wo
 
 ## Server integration
 
-`POST /api/v1/admin/agent/run` invokes the workflow for coordinators, admins, and authorities. It loads resources and assignees from PostgreSQL, and approved guidance through the real API route. Configure `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `BETTER_AUTH_URL`, and a content-owner-approved `GUIDANCE_MAX_REVIEW_AGE_DAYS` in `.env.local` or the deployment environment. The default model `openrouter/free` selects from currently available free models; limits and availability can vary.
+`POST /api/v1/chat` now invokes `GroundedChatAgent` with `OpenRouterResponsesGroundedModel` and the approved-guidance retriever. It abstains when fresh approved evidence is missing and validates citations before returning them. `POST /api/v1/admin/agent/run` invokes the workflow for coordinators, admins, and authorities. It loads resources and assignees from PostgreSQL, and approved guidance through the real API route. Configure `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `BETTER_AUTH_URL`, and a content-owner-approved `GUIDANCE_MAX_REVIEW_AGE_DAYS` in `.env.local` or the deployment environment. The default model `openrouter/free` selects from currently available free models; limits and availability can vary.
 
 The endpoint currently permits verification-task proposals only. Trusted target-area geometry has no backend source yet, so there are no allowed areas for notice drafts. The separate Person 4 worker currently imports labelled fictional demo fixtures only when `DEMO_MODE=true`; it is not live government-feed ingestion. Human task and notice review routes are available, but review UI hookup remains pending.
 
