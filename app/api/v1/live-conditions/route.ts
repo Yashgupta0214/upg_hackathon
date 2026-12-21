@@ -64,18 +64,25 @@ function aqiBand(aqi: number | null | undefined): string {
   return "Hazardous";
 }
 
-async function fetchJson<T>(url: string, headers?: Record<string, string>, timeoutMs = 4000): Promise<T | null> {
-  try {
-    const response = await fetch(url, {
-      headers: { Accept: "application/json", ...headers },
-      cache: "no-store",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!response.ok) return null;
-    return (await response.json()) as T;
-  } catch {
-    return null;
+async function fetchJson<T>(url: string, headers?: Record<string, string>, timeoutMs = 6000, retries = 1): Promise<T | null> {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: "application/json", ...headers },
+        cache: "no-store",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!response.ok) {
+        if (attempt < retries) continue;
+        return null;
+      }
+      return (await response.json()) as T;
+    } catch {
+      if (attempt < retries) continue;
+      return null;
+    }
   }
+  return null;
 }
 
 type NominatimItem = {
@@ -111,7 +118,7 @@ async function fetchNearbyResources(lat: number, lon: number): Promise<NearbyRes
   const results = await Promise.all(
     queries.map(async ({ term, type }) => {
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(term)}&viewbox=${viewbox}&bounded=1&limit=10`;
-      const rows = (await fetchJson<NominatimItem[]>(url, headers, 4000)) ?? [];
+      const rows = (await fetchJson<NominatimItem[]>(url, headers, 4000, 0)) ?? [];
       return rows
         .map((item): NearbyResource | null => {
           const name = item.name?.trim();
@@ -218,7 +225,7 @@ export async function GET(request: NextRequest) {
   const [weather, aqi, geo, nearbyResources] = await Promise.all([
     fetchJson<WeatherResp>(weatherUrl),
     fetchJson<AqiResp>(aqiUrl),
-    fetchJson<GeoResp>(geoUrl, { "User-Agent": USER_AGENT }),
+    fetchJson<GeoResp>(geoUrl, { "User-Agent": USER_AGENT }, 4000, 0),
     fetchNearbyResources(lat, lon),
   ]);
 
@@ -295,7 +302,10 @@ export async function GET(request: NextRequest) {
       if (oldestKey === undefined) break;
       liveCache.delete(oldestKey);
     }
-    liveCache.set(cacheKey, { expiresAt: Date.now() + LIVE_CONDITIONS_CACHE_TTL_MS, data });
+    // Only cache for the full 2 minutes when both weather and AQI succeeded;
+    // otherwise use a brief 10s TTL so the next poll heals transient Open-Meteo misses immediately.
+    const ttlMs = weather && aqi?.current ? LIVE_CONDITIONS_CACHE_TTL_MS : 10_000;
+    liveCache.set(cacheKey, { expiresAt: Date.now() + ttlMs, data });
   }
 
   return NextResponse.json({ data }, { headers: { "Cache-Control": "no-store" } });

@@ -203,7 +203,7 @@ export function MonitoringChart({
 
   return (
     <Card className="rounded-lg border border-border bg-card py-0 shadow-none">
-      <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 px-5 pt-5">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 px-5 pt-5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle className="text-lg font-semibold tracking-[-0.025em]">{copy.airQualityTrend}</CardTitle>
