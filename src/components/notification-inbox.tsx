@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BellRing, ExternalLink, Volume2, VolumeX } from "lucide-react";
+import { BellRing, ExternalLink, Trash2, Volume2, VolumeX } from "lucide-react";
 import { apiData, formatDate } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   const [deviceAlertsOn, setDeviceAlertsOn] = useState(false);
   const [deviceMessage, setDeviceMessage] = useState("");
   const [readIds, setReadIds] = useState<string[]>([]);
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const previousIds = useRef<Set<string> | null>(null);
   const buzzerAudio = useRef<HTMLAudioElement | null>(null);
   const soundEnabled = useRef(false);
@@ -130,8 +131,10 @@ export function NotificationInbox({ userId }: { userId?: string }) {
 
   useEffect(() => {
     const readKey = `safesos-alert-read:${userId ?? "public"}`;
+    const dismissedKey = `safesos-alert-dismissed:${userId ?? "public"}`;
     try {
       setReadIds(JSON.parse(window.localStorage.getItem(readKey) ?? "[]") as string[]);
+      setDismissedIds(JSON.parse(window.localStorage.getItem(dismissedKey) ?? "[]") as string[]);
     } catch { /* Keep preferences in memory when storage is unavailable. */ }
 
     let active = true;
@@ -251,7 +254,20 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     try { window.localStorage.setItem(`safesos-alert-read:${userId ?? "public"}`, JSON.stringify(next)); } catch { /* Keep the current view responsive. */ }
   }
 
-  const unread = items.filter((item) => !readIds.includes(item.id)).length;
+  function dismissAlert(noticeId: string) {
+    const next = [...new Set([...dismissedIds, noticeId])];
+    setDismissedIds(next);
+    try { window.localStorage.setItem(`safesos-alert-dismissed:${userId ?? "public"}`, JSON.stringify(next)); } catch { /* Keep the current view responsive. */ }
+  }
+
+  function clearAllAlerts() {
+    const next = [...new Set([...dismissedIds, ...items.map((item) => item.notice_id)])];
+    setDismissedIds(next);
+    try { window.localStorage.setItem(`safesos-alert-dismissed:${userId ?? "public"}`, JSON.stringify(next)); } catch { /* Keep the current view responsive. */ }
+  }
+
+  const visibleItems = items.filter((item) => !dismissedIds.includes(item.notice_id));
+  const unread = visibleItems.filter((item) => !readIds.includes(item.id)).length;
 
   return <section aria-label="Safety notifications" aria-live="polite" className="mx-auto w-full max-w-[1500px] px-4 pt-4 sm:px-7 2xl:px-10">
     <Card className="rounded-2xl border-border shadow-none">
@@ -270,17 +286,29 @@ export function NotificationInbox({ userId }: { userId?: string }) {
               {soundOn ? "Buzzer on · click to stop" : "Test buzzer"}
             </Button>
             {buzzerPlaying ? <Button type="button" variant="destructive" className="min-h-11" onClick={stopBuzzer}>Stop buzzer</Button> : null}
+            {visibleItems.length > 0 ? <Button type="button" variant="ghost" className="min-h-11 gap-1.5 text-muted-foreground hover:text-destructive" onClick={clearAllAlerts}><Trash2 aria-hidden="true" className="size-4" />Clear all</Button> : null}
           </div>
         </div>
         <p className="mt-2 text-xs leading-5 text-muted-foreground">Each new notice triggers a continuous 12-second buzzer and device notification while this page is open. For alerts while SafeSOS is closed, enable Browser alerts in Account settings; push needs VAPID configuration and the private worker. You can stop the buzzer early.</p>
         {deviceMessage ? <p role="status" className="mt-2 text-sm text-muted-foreground">{deviceMessage}</p> : null}
         {message ? <p role="status" className="mt-3 text-sm text-destructive">{message}</p> : null}
-        {items.length ? <ul className="mt-4 divide-y divide-border border-t border-border">{items.slice(0, 5).map((item) => {
+        {visibleItems.length ? <ul className="mt-4 divide-y divide-border border-t border-border">{visibleItems.slice(0, 5).map((item) => {
           const source = sourceLink(item.source_summary);
           return <li key={item.id} className="py-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <h3 className="font-semibold">{item.title}</h3>
-              <Badge variant="outline" className="capitalize">{item.status.replaceAll("_", " ")}</Badge>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="capitalize">{item.status.replaceAll("_", " ")}</Badge>
+                <button
+                  type="button"
+                  onClick={() => dismissAlert(item.notice_id)}
+                  aria-label={`Remove alert ${item.title}`}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5 hover:text-destructive"
+                >
+                  <Trash2 aria-hidden="true" className="size-3.5" />
+                  Remove
+                </button>
+              </div>
             </div>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{item.body}</p>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
