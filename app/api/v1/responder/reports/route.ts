@@ -267,7 +267,7 @@ export async function POST(request: Request) {
       if (broadcastEvent) {
         emitBroadcast(broadcastEvent);
       }
-      await sendPushToAll({
+      void sendPushToAll({
         title: fullTitle,
         body: description.slice(0, 200),
         url: source_url || `${publicOrigin}/reports/${reportId}`,

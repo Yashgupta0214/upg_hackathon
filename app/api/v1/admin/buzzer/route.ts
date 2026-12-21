@@ -160,7 +160,7 @@ export async function POST(request: Request) {
         expires_at: expiresAt,
         source_summary: sourceSummary,
       });
-      await sendPushToAll({
+      void sendPushToAll({
         title: noticeTitle,
         body: message.slice(0, 200),
         url: linkUrl,

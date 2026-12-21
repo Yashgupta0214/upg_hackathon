@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { actor } from "../../../../../../lib/authorization";
+import { invalidateBroadcastCache } from "../../../../../../lib/broadcast-bus";
 import { database } from "../../../../../../lib/db";
 import { errorResponse } from "../../../../../../lib/errors";
 
@@ -55,6 +56,7 @@ export async function DELETE(
       ],
     );
     await client.query("COMMIT");
+    invalidateBroadcastCache();
     return NextResponse.json({ data: { id, status: "cancelled" } }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     await client?.query("ROLLBACK").catch(() => undefined);

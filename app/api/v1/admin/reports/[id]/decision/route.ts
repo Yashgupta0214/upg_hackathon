@@ -198,7 +198,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const publicOrigin =
         process.env.BETTER_AUTH_URL?.trim().replace(/\/$/, "") ||
         (forwardedProto && forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(request.url).origin);
-      await sendPushToAll({
+      void sendPushToAll({
         title: headline,
         body: current.description.slice(0, 200),
         url: `${publicOrigin}/reports/${id}`,

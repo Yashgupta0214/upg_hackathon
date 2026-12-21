@@ -109,8 +109,14 @@ export function NotificationInbox({ userId }: { userId?: string }) {
 
   useEffect(() => () => stopBuzzer(), [stopBuzzer]);
 
-  // Restore saved alert/buzzer preference across refreshes and auto-enable OS notifications when already granted.
+  // Restore saved alert/buzzer preference across refreshes, preload MP3, and auto-enable OS notifications when already granted.
   useEffect(() => {
+    try {
+      const preloadAudio = buzzerAudio.current ?? new Audio("/safesos-alert-buzzer.mp3");
+      buzzerAudio.current = preloadAudio;
+      preloadAudio.preload = "auto";
+      preloadAudio.load();
+    } catch { /* Ignore audio preload errors. */ }
     try {
       const savedSound = window.localStorage.getItem("safesos-buzzer-enabled") === "1";
       if (savedSound) {

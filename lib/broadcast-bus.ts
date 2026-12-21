@@ -10,30 +10,46 @@ export type BroadcastEvent = {
   source_summary?: unknown;
 };
 
-type BroadcastListener = (event: BroadcastEvent) => void;
+type Listener = (event: BroadcastEvent) => void;
 
-const globalForBroadcast = globalThis as typeof globalThis & {
-  safeSOSBroadcastListeners?: Set<BroadcastListener>;
+const shared = globalThis as typeof globalThis & {
+  safeSOSBroadcastListeners?: Set<Listener>;
+  safeSOSBroadcastCache?: { expiresAt: number; items: BroadcastEvent[] };
 };
 
-function listeners(): Set<BroadcastListener> {
-  if (!globalForBroadcast.safeSOSBroadcastListeners) {
-    globalForBroadcast.safeSOSBroadcastListeners = new Set<BroadcastListener>();
-  }
-  return globalForBroadcast.safeSOSBroadcastListeners;
+function listeners(): Set<Listener> {
+  return (shared.safeSOSBroadcastListeners ??= new Set<Listener>());
+}
+
+export function getCachedBroadcasts(): BroadcastEvent[] | null {
+  const cached = shared.safeSOSBroadcastCache;
+  if (!cached || cached.expiresAt <= Date.now()) return null;
+  return cached.items;
+}
+
+export function setCachedBroadcasts(items: BroadcastEvent[], ttlMs = 3_000): void {
+  shared.safeSOSBroadcastCache = { expiresAt: Date.now() + ttlMs, items };
+}
+
+export function invalidateBroadcastCache(): void {
+  shared.safeSOSBroadcastCache = undefined;
 }
 
 export function emitBroadcast(event: BroadcastEvent): void {
+  const current = shared.safeSOSBroadcastCache?.items ?? [];
+  const next = [event, ...current.filter((item) => item.notice_id !== event.notice_id)].slice(0, 20);
+  shared.safeSOSBroadcastCache = { expiresAt: Date.now() + 3_000, items: next };
+
   for (const listener of listeners()) {
     try {
       listener(event);
     } catch {
-      // Ignore individual listener failures so remaining clients still receive the event.
+      // Isolate failing stream listeners from other connected clients.
     }
   }
 }
 
-export function subscribeBroadcast(listener: BroadcastListener): () => void {
+export function subscribeBroadcast(listener: Listener): () => void {
   const set = listeners();
   set.add(listener);
   return () => {
