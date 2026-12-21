@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Activity, ArrowLeft, Bell, Bot, ClipboardCheck, FileWarning, ShieldCheck } from "lucide-react";
+import { Activity, ArrowLeft, Bell, BellRing, Bot, ClipboardCheck, FileWarning, ShieldCheck } from "lucide-react";
 import { apiData, ApiError, formatDate, isOperator, isVerifier, type Profile } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -187,7 +187,8 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
           {error ? <p role="alert" className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p> : null}
           {isAdmin && (profile.role === "admin" || profile.role === "authority") ? <Link href="/admin/source-health" className="mb-4 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">View detailed source health</Link> : null}
           {isAdmin ? <>
-            <div className="grid gap-3 sm:grid-cols-3"><Metric label="Reports needing review" value={reports.filter((item) => ["submitted", "under_review"].includes(item.report_status)).length} note="Unverified community submissions" /><Metric label="Verifier results" value={tasks.length} note="Awaiting coordinator review" /><Metric label="Notices" value={notices.length} note="Tracked through approval and queue" /></div>
+            <LiveBuzzerPanel onSent={load} />
+            <div className="mt-5 grid gap-3 sm:grid-cols-3"><Metric label="Reports needing review" value={reports.filter((item) => ["submitted", "under_review"].includes(item.report_status)).length} note="Unverified community submissions" /><Metric label="Verifier results" value={tasks.length} note="Awaiting coordinator review" /><Metric label="Notices" value={notices.length} note="Tracked through approval and queue" /></div>
             <nav aria-label="Review desk sections" className="mt-5 grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-4">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => setSection(id)} aria-current={section === id ? "page" : undefined} className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium ${section === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><Icon className="size-4" />{label}</button>)}</nav>
             {section === "reports" ? <section className="mt-5"><h2 className="sr-only">Community reports</h2><div className="grid gap-4 xl:grid-cols-2">{reports.map((report) => <ReportReviewCard key={report.id} report={report} verifiers={verifiers} onDecision={(body) => post(`/api/v1/admin/reports/${report.id}/decision`, body)} />)}{reports.length === 0 ? <Empty title="No community reports" note="New submissions will appear here for human review." /> : null}</div></section> : null}
             {section === "tasks" ? <section className="mt-5 grid gap-4 xl:grid-cols-2">{tasks.map((task) => <TaskReviewCard key={task.id} task={task} onReview={(body) => post(`/api/v1/admin/tasks/${task.id}/review`, body)} />)}{tasks.length === 0 ? <Empty title="No submitted verifier results" note="Assigned checks appear here after a verifier sends an observation." /> : null}</section> : null}
@@ -199,6 +200,116 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
         <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border bg-card/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden"><Link href="/" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ArrowLeft className="size-4" />Resident</Link><Link href="/verifier" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ShieldCheck className="size-4" />Verifier</Link><Link href="/admin" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ClipboardCheck className="size-4" />Review</Link></nav>
       </div>
     </div>
+  );
+}
+
+function LiveBuzzerPanel({ onSent }: { onSent: () => Promise<void> }) {
+  const [title, setTitle] = useState("");
+  const [hazardType, setHazardType] = useState("fire");
+  const [severity, setSeverity] = useState("critical");
+  const [area, setArea] = useState("");
+  const [message, setMessage] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+
+  async function trigger(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setStatus("");
+    setError("");
+    try {
+      const result = await apiData<{ notice_id: string; link: string; registered_accounts: number }>("/api/v1/admin/buzzer", {
+        method: "POST",
+        body: JSON.stringify({
+          title: title.trim(),
+          message: message.trim(),
+          hazard_type: hazardType,
+          severity,
+          ...(area.trim() ? { area: area.trim() } : {}),
+          ...(sourceUrl.trim() ? { source_url: sourceUrl.trim() } : {}),
+        }),
+      });
+      setStatus(`Live buzzer broadcast sent! All open devices will buzz within 5 seconds with details and link (${result.link}).`);
+      setTitle("");
+      setArea("");
+      setMessage("");
+      setSourceUrl("");
+      await onSent();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not trigger live buzzer.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="rounded-2xl border-destructive/30 bg-destructive/5 shadow-none">
+      <CardContent className="p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-destructive text-white">
+              <BellRing aria-hidden="true" className="size-5" />
+            </span>
+            <div>
+              <h2 className="text-lg font-semibold">Live emergency buzzer broadcast</h2>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                Triggers the 12-second buzzer and pushes a notification with all details and a clickable link to every connected device within 5 seconds (no user login required).
+              </p>
+            </div>
+          </div>
+        </div>
+        <form onSubmit={trigger} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="buzzer-title">Alert headline</Label>
+            <Input id="buzzer-title" value={title} onChange={(e) => setTitle(e.target.value)} minLength={3} maxLength={200} placeholder="Example: Fire reported near Market Road" required className="min-h-11 bg-background" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="buzzer-hazard">Hazard</Label>
+            <select id="buzzer-hazard" value={hazardType} onChange={(e) => setHazardType(e.target.value)} className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm">
+              <option value="fire">Fire</option>
+              <option value="flood">Flash flood</option>
+              <option value="heatwave">Heatwave</option>
+              <option value="air_quality">Severe AQI</option>
+              <option value="water_shortage">Water shortage</option>
+              <option value="weather">Severe weather</option>
+              <option value="public_safety">Public safety</option>
+              <option value="traffic">Traffic / road closure</option>
+              <option value="emergency">General emergency</option>
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="buzzer-severity">Severity</Label>
+            <select id="buzzer-severity" value={severity} onChange={(e) => setSeverity(e.target.value)} className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm">
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="moderate">Moderate</option>
+            </select>
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="buzzer-area">Affected area</Label>
+            <Input id="buzzer-area" value={area} onChange={(e) => setArea(e.target.value)} maxLength={200} placeholder="Example: South Delhi, Sector 5" className="min-h-11 bg-background" />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="buzzer-link">Link shown in notification (optional)</Label>
+            <Input id="buzzer-link" type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} maxLength={2048} placeholder="https://... (defaults to SafeSOS dashboard)" className="min-h-11 bg-background" />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+            <Label htmlFor="buzzer-message">Details &amp; safety instructions</Label>
+            <Textarea id="buzzer-message" value={message} onChange={(e) => setMessage(e.target.value)} minLength={5} maxLength={3000} required placeholder="Describe what happened, who is affected, and the exact steps people should take right now." className="min-h-24 bg-background" />
+          </div>
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
+            <Button type="submit" variant="destructive" disabled={busy || title.trim().length < 3 || message.trim().length < 5} className="min-h-11 gap-2 px-5">
+              <BellRing aria-hidden="true" className="size-4" />
+              {busy ? "Broadcasting…" : "Turn on buzzer & alert all devices"}
+            </Button>
+            {status ? <p role="status" className="text-sm font-medium text-emerald-800">{status}</p> : null}
+            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
