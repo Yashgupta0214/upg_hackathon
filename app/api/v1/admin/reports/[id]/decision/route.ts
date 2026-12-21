@@ -89,7 +89,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
            FROM app_users WHERE is_active`,
       );
       const residentIds = recipients.rows[0].ids;
-      const reportUrl = new URL(`/reports/${id}`, request.url).toString();
+      const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+      const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+      const publicOrigin =
+        process.env.BETTER_AUTH_URL?.trim().replace(/\/$/, "") ||
+        (forwardedProto && forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(request.url).origin);
+      const reportUrl = `${publicOrigin}/reports/${id}`;
       const category = readableCategory(current.category);
       const observedAt = current.observed_at
         ? new Date(current.observed_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })

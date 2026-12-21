@@ -88,11 +88,14 @@ export function NotificationInbox({ userId }: { userId?: string }) {
 
   const showDeviceNotification = useCallback(async (item: Notification) => {
     if (!("Notification" in window) || window.Notification.permission !== "granted") return;
+    const source = sourceLink(item.source_summary);
+    const targetUrl = source?.url ?? window.location.origin;
+    const bodyText = source ? `${item.body.slice(0, 180)}\n${source.url}` : item.body.slice(0, 240);
     const options: NotificationOptions = {
-      body: item.body.slice(0, 240),
+      body: bodyText,
       icon: "/icon.svg",
       tag: `safesos-${item.notice_id}`,
-      data: { url: window.location.origin },
+      data: { url: targetUrl },
     };
     try {
       if ("serviceWorker" in navigator) {
@@ -101,7 +104,11 @@ export function NotificationInbox({ userId }: { userId?: string }) {
         await registration.showNotification(item.title, options);
       } else {
         const notification = new window.Notification(item.title, options);
-        notification.onclick = () => { window.focus(); notification.close(); };
+        notification.onclick = () => {
+          window.focus();
+          if (/^https?:\/\//i.test(targetUrl)) window.open(targetUrl, "_blank", "noopener,noreferrer");
+          notification.close();
+        };
       }
     } catch {
       setDeviceMessage("The browser allowed notifications, but could not show one. Check this site’s notification settings.");
@@ -109,8 +116,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   }, []);
 
   useEffect(() => {
-    if (!userId) return;
-    const readKey = `safesos-alert-read:${userId}`;
+    const readKey = `safesos-alert-read:${userId ?? "public"}`;
     try {
       setReadIds(JSON.parse(window.localStorage.getItem(readKey) ?? "[]") as string[]);
     } catch { /* Keep preferences in memory when storage is unavailable. */ }
@@ -118,12 +124,21 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     let active = true;
     const refresh = async () => {
       try {
-        const next = await apiData<Notification[]>("/api/v1/notifications");
+        const [broadcasts, personal] = await Promise.all([
+          apiData<Notification[]>("/api/v1/broadcasts").catch(() => []),
+          userId ? apiData<Notification[]>("/api/v1/notifications").catch(() => []) : Promise.resolve([]),
+        ]);
         if (!active) return;
-        const nextIds = new Set(next.map((item) => item.id));
-        const arrived = previousIds.current !== null && next.some((item) => !previousIds.current?.has(item.id));
-        const freshItems = previousIds.current === null ? [] : next.filter((item) => !previousIds.current?.has(item.id));
-        if (arrived && soundEnabled.current) void buzz();
+        const byNotice = new Map<string, Notification>();
+        for (const item of [...personal, ...broadcasts]) {
+          if (!byNotice.has(item.notice_id)) byNotice.set(item.notice_id, item);
+        }
+        const next = Array.from(byNotice.values()).sort(
+          (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
+        );
+        const nextIds = new Set(next.map((item) => item.notice_id));
+        const freshItems = previousIds.current === null ? [] : next.filter((item) => !previousIds.current?.has(item.notice_id));
+        if (freshItems.length > 0 && soundEnabled.current) void buzz();
         if (deviceAlertsEnabled.current) {
           for (const item of freshItems) void showDeviceNotification(item);
         }
@@ -135,7 +150,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       }
     };
     void refresh();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 20_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 5_000);
     return () => { active = false; window.clearInterval(timer); };
   }, [buzz, showDeviceNotification, userId]);
 
@@ -191,10 +206,9 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   }
 
   function markRead(id: string) {
-    if (!userId) return;
     const next = [...new Set([...readIds, id])];
     setReadIds(next);
-    try { window.localStorage.setItem(`safesos-alert-read:${userId}`, JSON.stringify(next)); } catch { /* Keep the current view responsive. */ }
+    try { window.localStorage.setItem(`safesos-alert-read:${userId ?? "public"}`, JSON.stringify(next)); } catch { /* Keep the current view responsive. */ }
   }
 
   const unread = items.filter((item) => !readIds.includes(item.id)).length;
@@ -205,7 +219,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><BellRing aria-hidden="true" className="size-5" /></span>
-            <div><h2 className="font-semibold">Safety notifications</h2><p className="text-xs text-muted-foreground">{userId ? `${unread} unread · refreshed every 20 seconds while this page is open` : "Sign in to receive notices sent to your account."}</p></div>
+            <div><h2 className="font-semibold">Live safety alerts</h2><p className="text-xs text-muted-foreground">{unread} unread · live broadcast check every 5 seconds (no login needed)</p></div>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant={deviceAlertsOn ? "secondary" : "default"} className="min-h-11" onClick={() => { void enableDeviceAlerts(); }} aria-pressed={deviceAlertsOn}>
@@ -236,7 +250,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
               {!readIds.includes(item.id) ? <button type="button" onClick={() => markRead(item.id)} className="min-h-8 font-medium text-foreground underline underline-offset-4">Mark as read</button> : <span>Read</span>}
             </div>
           </li>;
-        })}</ul> : <p className="mt-4 text-sm text-muted-foreground">{userId ? "No safety notifications have arrived yet." : "You can test device notifications here. Sign in to receive notices addressed to your account."}</p>}
+        })}</ul> : <p className="mt-4 text-sm text-muted-foreground">No approved safety alerts have been broadcast yet. Click &ldquo;Enable device alerts&rdquo; once so your phone buzzes automatically when an admin approves a report.</p>}
       </CardContent>
     </Card>
   </section>;

@@ -34,6 +34,9 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
   const [agentObjective, setAgentObjective] = useState("Review current approved safety evidence and suggest any human verification checks needed nearby.");
   const [agentResult, setAgentResult] = useState<{ state: "completed" | "needs_human"; summary: string; actions: Array<{ kind: "verification_task" | "notice_draft"; id: string; status: string }> } | null>(null);
   const [agentBusy, setAgentBusy] = useState(false);
+  const [adminPassword, setAdminPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
   const [section, setSection] = useState("reports");
   const isAdmin = mode === "admin";
 
@@ -99,9 +102,79 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
     }
   }
 
+  async function unlockWithPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPasswordBusy(true);
+    setPasswordError("");
+    try {
+      const response = await fetch("/api/v1/admin/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ password: adminPassword }),
+      });
+      const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+      if (!response.ok) throw new Error(payload?.error?.message ?? "Incorrect password.");
+      setAdminPassword("");
+      setLoading(true);
+      await load();
+    } catch (cause) {
+      setPasswordError(cause instanceof Error ? cause.message : "Could not unlock admin desk.");
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
+  async function adminSignOut() {
+    await Promise.all([
+      fetch("/api/v1/admin/session", { method: "DELETE", credentials: "same-origin" }).catch(() => null),
+      fetch("/api/auth/sign-out", { method: "POST", credentials: "same-origin" }).catch(() => null),
+    ]);
+    setProfile(null);
+    setReports([]);
+    setTasks([]);
+    setNotices([]);
+    setError("");
+  }
+
   if (loading) return <main className="mx-auto max-w-5xl px-4 py-10 text-sm text-muted-foreground">Loading {isAdmin ? "review queues" : "assigned tasks"}…</main>;
   if (!profile || (isAdmin ? !isOperator(profile.role) : !isVerifier(profile.role))) {
-    return <main className="mx-auto min-h-svh max-w-3xl px-4 py-8 sm:px-7"><Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="size-4" />Resident dashboard</Link><Card className="mt-6 rounded-2xl"><CardContent className="p-6"><h1 className="text-2xl font-semibold">{profile ? "This view is not available for your role" : "Sign in to continue"}</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{error || "Sign in with an account assigned to this workflow."} Role changes are enforced by the server.</p><Link href="/sign-in" className={`${buttonVariants()} mt-5 min-h-11`}>Sign in</Link></CardContent></Card></main>;
+    return (
+      <main className="mx-auto min-h-svh max-w-md px-4 py-10 sm:px-6">
+        <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="size-4" />Resident dashboard</Link>
+        <Card className="mt-6 rounded-2xl border-border shadow-none">
+          <CardContent className="p-6">
+            <h1 className="text-2xl font-semibold">{isAdmin ? "Admin access" : profile ? "This view is not available for your role" : "Sign in to continue"}</h1>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              {isAdmin ? "Enter the admin password to view live reports, approve alerts, and buzz connected devices." : error || "Sign in with an account assigned to this workflow."}
+            </p>
+            {isAdmin ? (
+              <form onSubmit={unlockWithPassword} className="mt-5 space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="admin-password">Admin password</Label>
+                  <Input
+                    id="admin-password"
+                    type="password"
+                    value={adminPassword}
+                    onChange={(event) => setAdminPassword(event.target.value)}
+                    placeholder="Enter admin password"
+                    autoComplete="current-password"
+                    required
+                    className="min-h-11"
+                  />
+                </div>
+                {passwordError ? <p role="alert" className="text-sm text-destructive">{passwordError}</p> : null}
+                <Button type="submit" disabled={passwordBusy || !adminPassword} className="min-h-11 w-full">
+                  {passwordBusy ? "Unlocking…" : "Unlock admin desk"}
+                </Button>
+              </form>
+            ) : (
+              <Link href="/sign-in" className={`${buttonVariants()} mt-5 min-h-11`}>Sign in</Link>
+            )}
+          </CardContent>
+        </Card>
+      </main>
+    );
   }
 
   const sections = [{ id: "reports", label: "Reports", icon: FileWarning }, { id: "tasks", label: "Tasks", icon: ClipboardCheck }, { id: "notices", label: "Notices", icon: Bell }, { id: "agent", label: "Agent", icon: Bot }, ...(profile.role === "admin" || profile.role === "authority" ? [{ id: "system", label: "System", icon: Activity }] : [])];
@@ -109,7 +182,7 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
     <div className="flex min-h-svh bg-background">
       <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r border-border bg-card px-4 py-6 lg:flex"><Link href="/" className="flex min-h-11 items-center gap-3 px-2"><span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground"><ShieldCheck className="size-5" /></span><span><b className="block text-sm">SafeSOS</b><small className="text-xs text-muted-foreground">{profile.role} workspace</small></span></Link><nav aria-label="Operations navigation" className="mt-7 space-y-1"><Link href="/" className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-muted-foreground hover:bg-muted"><ArrowLeft className="size-4" />Resident dashboard</Link><Link href="/verifier" aria-current={!isAdmin ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm ${!isAdmin ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><ShieldCheck className="size-4" />Verifier tasks</Link><Link href="/admin" aria-current={isAdmin ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm ${isAdmin ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><ClipboardCheck className="size-4" />Review desk</Link></nav><Link href="/account" className="mt-auto flex min-h-11 items-center rounded-xl border border-border px-3 text-sm text-muted-foreground hover:bg-muted">Account · {profile.display_name}</Link></aside>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 border-b border-border bg-card/95 px-4 py-3 backdrop-blur sm:px-6"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">SafeSOS / {profile.role}</p><h1 className="mt-0.5 text-xl font-semibold tracking-tight sm:text-2xl">{isAdmin ? "Review desk" : "Verifier tasks"}</h1></div><div className="flex items-center gap-2"><Badge variant="outline" className="capitalize">{profile.role}</Badge><Link href="/account" className={`${buttonVariants({ variant: "outline" })} min-h-11`}>Account</Link></div></div></header>
+        <header className="sticky top-0 z-20 border-b border-border bg-card/95 px-4 py-3 backdrop-blur sm:px-6"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">SafeSOS / {profile.role}</p><h1 className="mt-0.5 text-xl font-semibold tracking-tight sm:text-2xl">{isAdmin ? "Review desk" : "Verifier tasks"}</h1></div><div className="flex items-center gap-2"><Badge variant="outline" className="capitalize">{profile.role}</Badge><Button type="button" variant="outline" className="min-h-11" onClick={() => { void adminSignOut(); }}>Sign out</Button></div></div></header>
         <main className="mx-auto w-full max-w-[1500px] px-4 py-5 pb-24 sm:px-6 sm:py-7">
           {error ? <p role="alert" className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p> : null}
           {isAdmin && (profile.role === "admin" || profile.role === "authority") ? <Link href="/admin/source-health" className="mb-4 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">View detailed source health</Link> : null}
