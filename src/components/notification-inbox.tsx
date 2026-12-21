@@ -43,77 +43,34 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   const [deviceMessage, setDeviceMessage] = useState("");
   const [readIds, setReadIds] = useState<string[]>([]);
   const previousIds = useRef<Set<string> | null>(null);
-  const audioContext = useRef<AudioContext | null>(null);
+  const buzzerAudio = useRef<HTMLAudioElement | null>(null);
   const soundEnabled = useRef(false);
   const deviceAlertsEnabled = useRef(false);
-  const buzzerNodes = useRef<Array<{ oscillator: OscillatorNode; gain: GainNode }>>([]);
   const buzzerTimer = useRef<number | null>(null);
 
   const stopBuzzer = useCallback(() => {
     if (buzzerTimer.current !== null) window.clearTimeout(buzzerTimer.current);
     buzzerTimer.current = null;
-    const now = audioContext.current?.currentTime ?? 0;
-    for (const { oscillator, gain } of buzzerNodes.current) {
-      try {
-        gain.gain.cancelScheduledValues(now);
-        gain.gain.setTargetAtTime(0.0001, now, 0.025);
-        oscillator.stop(now + 0.12);
-      } catch { /* The tone may already have ended. */ }
+    if (buzzerAudio.current) {
+      buzzerAudio.current.pause();
+      buzzerAudio.current.currentTime = 0;
+      buzzerAudio.current.loop = false;
     }
-    buzzerNodes.current = [];
     setBuzzerPlaying(false);
   }, []);
 
   const buzz = useCallback(async () => {
-    const AudioContextConstructor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextConstructor) return false;
+    if (buzzerTimer.current !== null) return true;
     try {
-      if (buzzerTimer.current !== null) return true;
-      const context = audioContext.current?.state === "closed" ? new AudioContextConstructor() : audioContext.current ?? new AudioContextConstructor();
-      audioContext.current = context;
-      if (context.state === "suspended") await context.resume();
-      if (context.state !== "running") return false;
-
-      const start = context.currentTime;
-      const duration = 12;
-      const end = start + duration;
-      const primary = context.createOscillator();
-      const primaryGain = context.createGain();
-      primary.type = "sawtooth";
-      primary.frequency.setValueAtTime(720, start);
-      for (let time = start; time < end; time += 0.6) {
-        primary.frequency.linearRampToValueAtTime(1_080, Math.min(time + 0.3, end));
-        primary.frequency.linearRampToValueAtTime(720, Math.min(time + 0.6, end));
-      }
-      primaryGain.gain.setValueAtTime(0.0001, start);
-      primaryGain.gain.exponentialRampToValueAtTime(0.34, start + 0.06);
-      primaryGain.gain.setValueAtTime(0.34, end - 0.12);
-      primaryGain.gain.exponentialRampToValueAtTime(0.0001, end);
-      primary.connect(primaryGain);
-      primaryGain.connect(context.destination);
-
-      const undertone = context.createOscillator();
-      const undertoneGain = context.createGain();
-      undertone.type = "square";
-      undertone.frequency.setValueAtTime(360, start);
-      for (let time = start; time < end; time += 0.6) {
-        undertone.frequency.linearRampToValueAtTime(540, Math.min(time + 0.3, end));
-        undertone.frequency.linearRampToValueAtTime(360, Math.min(time + 0.6, end));
-      }
-      undertoneGain.gain.setValueAtTime(0.0001, start);
-      undertoneGain.gain.exponentialRampToValueAtTime(0.1, start + 0.06);
-      undertoneGain.gain.setValueAtTime(0.1, end - 0.12);
-      undertoneGain.gain.exponentialRampToValueAtTime(0.0001, end);
-      undertone.connect(undertoneGain);
-      undertoneGain.connect(context.destination);
-
-      buzzerNodes.current = [{ oscillator: primary, gain: primaryGain }, { oscillator: undertone, gain: undertoneGain }];
-      primary.start(start);
-      undertone.start(start);
-      primary.stop(end + 0.02);
-      undertone.stop(end + 0.02);
+      const audio = buzzerAudio.current ?? new Audio("/safesos-alert-buzzer.mp3");
+      buzzerAudio.current = audio;
+      audio.preload = "auto";
+      audio.volume = 1;
+      audio.loop = true;
+      audio.currentTime = 0;
+      await audio.play();
       setBuzzerPlaying(true);
-      buzzerTimer.current = window.setTimeout(stopBuzzer, duration * 1_000 + 100);
+      buzzerTimer.current = window.setTimeout(stopBuzzer, 12_000);
       return true;
     } catch {
       return false;
