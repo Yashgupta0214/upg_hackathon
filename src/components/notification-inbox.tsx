@@ -75,9 +75,30 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       buzzerTimer.current = window.setTimeout(stopBuzzer, 12_000);
       return true;
     } catch (cause) {
+      // Fallback: loud Web Audio API emergency tone if MP3 playback fails.
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(880, ctx.currentTime);
+          for (let i = 0; i < 6; i++) {
+            osc.frequency.setValueAtTime(i % 2 === 0 ? 880 : 660, ctx.currentTime + i * 0.45);
+          }
+          gain.gain.value = 0.25;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 2.7);
+          window.setTimeout(() => { void ctx.close().catch(() => {}); }, 2800);
+          return true;
+        }
+      } catch { /* Fall through to browser autoplay guidance message. */ }
       const errorName = cause instanceof Error ? cause.name : "";
       setDeviceMessage(errorName === "NotAllowedError"
-        ? "The browser blocked the buzzer. Click Test buzzer once, then allow sound for this site in the browser if prompted."
+        ? "The browser blocked the buzzer. Tap Enable device alerts once, then allow sound for this site."
         : errorName === "NotSupportedError"
           ? "This browser could not decode the buzzer audio. Try Chrome, Edge, or Firefox with this page refreshed."
           : "The buzzer audio could not be loaded. Check your connection and this site’s sound settings, then try again.");
@@ -86,6 +107,31 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   }, [stopBuzzer]);
 
   useEffect(() => () => stopBuzzer(), [stopBuzzer]);
+
+  // Restore saved alert/buzzer preference across refreshes and auto-enable OS notifications when already granted.
+  useEffect(() => {
+    try {
+      const savedSound = window.localStorage.getItem("safesos-buzzer-enabled") === "1";
+      if (savedSound) {
+        soundEnabled.current = true;
+        setSoundOn(true);
+      }
+      if ("Notification" in window && window.Notification.permission === "granted") {
+        deviceAlertsEnabled.current = true;
+        setDeviceAlertsOn(true);
+      }
+    } catch { /* Ignore storage errors. */ }
+
+    const unlockAudio = () => {
+      if (!soundEnabled.current) return;
+      const audio = buzzerAudio.current ?? new Audio("/safesos-alert-buzzer.mp3");
+      buzzerAudio.current = audio;
+      audio.preload = "auto";
+      audio.load();
+    };
+    window.addEventListener("pointerdown", unlockAudio, { once: true, passive: true });
+    return () => window.removeEventListener("pointerdown", unlockAudio);
+  }, []);
 
   const showDeviceNotification = useCallback(async (item: Notification) => {
     if (!("Notification" in window) || window.Notification.permission !== "granted") return;
@@ -180,6 +226,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     setDeviceMessage("");
     soundEnabled.current = true;
     setSoundOn(true);
+    try { window.localStorage.setItem("safesos-buzzer-enabled", "1"); } catch { /* Ignore. */ }
     const audioTest = buzz();
     if (!("Notification" in window)) {
       const played = await audioTest;
@@ -237,6 +284,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     if (!next) {
       soundEnabled.current = false;
       setSoundOn(false);
+      try { window.localStorage.setItem("safesos-buzzer-enabled", "0"); } catch { /* Ignore. */ }
       stopBuzzer();
       setDeviceMessage("Buzzer alerts are off.");
       return;
@@ -244,6 +292,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     void buzz().then((played) => {
       soundEnabled.current = played;
       setSoundOn(played);
+      try { window.localStorage.setItem("safesos-buzzer-enabled", played ? "1" : "0"); } catch { /* Ignore. */ }
       if (played) setDeviceMessage("Buzzer test is playing for 12 seconds. New notices will sound while this page is open.");
     });
   }

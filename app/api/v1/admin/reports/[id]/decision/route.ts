@@ -20,7 +20,10 @@ function readableCategory(category: string): string {
 
 function reportHeadline(category: string, description: string): string {
   const label = readableCategory(category);
-  const cleaned = description.replace(/\s+/g, " ").trim();
+  const cleaned = description
+    .replace(/^location note:\s*[^\n]*\n*/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!cleaned) return `${label} report`;
   const max = 75;
   const snippet = cleaned.length > max
@@ -123,7 +126,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         `INSERT INTO notices(
            incident_id,notice_type,language,title,body,target_user_ids,status,is_test,source_summary,
            created_by,approved_by,approved_at,published_at
-         ) VALUES($1,'verified_community_report','en-IN',$2,$3,$4,'queued',false,$5::jsonb,$6,$6,now(),now())
+         ) VALUES($1,'verified_community_report','en-IN',$2,$3,$4,'published',false,$5::jsonb,$6,$6,now(),now())
          RETURNING id`,
         [current.incident_id, title, body, residentIds, JSON.stringify([{ title: "View verified SafeSOS report", source_url: reportUrl }]), user.id],
       );
