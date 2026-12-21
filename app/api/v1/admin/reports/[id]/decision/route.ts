@@ -10,6 +10,7 @@ import { sendPushToAll } from "../../../../../../../lib/web-push";
 const schema = z.object({
   decision: z.enum(["verify", "reject", "assign"]),
   assignee_id: z.string().uuid().optional(),
+  assigned_role: z.enum(["police", "fire", "ambulance"]).optional(),
   reason: z.string().trim().min(3).max(1000),
 }).strict();
 
@@ -44,7 +45,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!z.string().uuid().safeParse(id).success) return errorResponse(400, "INVALID_ID", "Invalid report ID.");
   const input = schema.safeParse(await request.json().catch(() => null));
   if (!input.success) return errorResponse(400, "INVALID_DECISION", "Decision is invalid.");
-  if (input.data.decision === "assign" && !input.data.assignee_id) return errorResponse(400, "ASSIGNEE_REQUIRED", "Assignment needs a verifier.");
+  if (input.data.decision === "assign" && !input.data.assignee_id && !input.data.assigned_role) {
+    return errorResponse(400, "ASSIGNEE_REQUIRED", "Select Police, Fire, Ambulance, or a verifier.");
+  }
 
   let client: PoolClient | undefined;
   try {
@@ -98,9 +101,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     let broadcastEvent: BroadcastEvent | undefined;
     if (input.data.decision === "assign") {
       await client.query(
-        `INSERT INTO verification_tasks(incident_id,assigned_to,created_by,task_type,prompt,status)
-         VALUES($1,$2,$3,'report_verification',$4,'open')`,
-        [current.incident_id, input.data.assignee_id, user.id, input.data.reason],
+        `INSERT INTO verification_tasks(incident_id,assigned_to,assigned_role,created_by,task_type,prompt,status)
+         VALUES($1,$2,$3,$4,'report_verification',$5,'open')`,
+        [
+          current.incident_id,
+          input.data.assignee_id ?? user.id,
+          input.data.assigned_role ?? null,
+          user.id,
+          input.data.reason,
+        ],
       );
     }
 
