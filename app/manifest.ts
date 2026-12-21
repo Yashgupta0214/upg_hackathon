@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "SafeSOS Local Safety",
-    short_name: "SafeSOS",
+    name: "Surakshit SOS Local Safety",
+    short_name: "Surakshit SOS",
     description: "Local safety information, reports, and resources.",
     start_url: "/",
     display: "standalone",

@@ -121,14 +121,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const latitude = Number(current.latitude).toFixed(3);
       const longitude = Number(current.longitude).toFixed(3);
       const title = headline ?? `${category} report verified`;
-      const body = `${category} community report approved by a SafeSOS administrator.\n\nWhat happened: ${current.description}\n\nApproximate location: ${latitude}, ${longitude}\nObserved at: ${observedAt}\n\nThis is an admin-reviewed community report, not an official agency warning. Open the linked report for details and follow official instructions.`;
+      const body = `${category} community report approved by a Surakshit SOS administrator.\n\nWhat happened: ${current.description}\n\nApproximate location: ${latitude}, ${longitude}\nObserved at: ${observedAt}\n\nThis is an admin-reviewed community report, not an official agency warning. Open the linked report for details and follow official instructions.`;
       const notice = await client.query<{ id: string }>(
         `INSERT INTO notices(
            incident_id,notice_type,language,title,body,target_user_ids,status,is_test,source_summary,
            created_by,approved_by,approved_at,published_at
          ) VALUES($1,'verified_community_report','en-IN',$2,$3,$4,'published',false,$5::jsonb,$6,$6,now(),now())
          RETURNING id`,
-        [current.incident_id, title, body, residentIds, JSON.stringify([{ title: "View verified SafeSOS report", source_url: reportUrl }]), user.id],
+        [current.incident_id, title, body, residentIds, JSON.stringify([{ title: "View verified Surakshit SOS report", source_url: reportUrl }]), user.id],
       );
       await client.query(
         `INSERT INTO notification_deliveries(notice_id,user_id,channel,idempotency_key,status,delivered_at)

@@ -40,7 +40,7 @@ export default async function VerifiedReportPage({ params }: { params: Promise<{
 
   return (
     <main className="mx-auto min-h-svh w-full max-w-3xl px-4 py-6 sm:px-7 sm:py-10">
-      <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft aria-hidden="true" className="size-4" />SafeSOS dashboard</Link>
+      <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft aria-hidden="true" className="size-4" />Surakshit SOS dashboard</Link>
       <Card className="mt-6 rounded-2xl border-border shadow-none">
         <CardContent className="p-5 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -54,7 +54,7 @@ export default async function VerifiedReportPage({ params }: { params: Promise<{
             <div><dt className="text-xs font-medium text-muted-foreground">Approximate location</dt><dd className="mt-1 text-sm">{latitude}, {longitude}</dd></div>
           </dl>
           <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary underline underline-offset-4"><MapPin aria-hidden="true" className="size-4" />View approximate location on OpenStreetMap<ExternalLink aria-hidden="true" className="size-3.5" /></a>
-          <p className="mt-6 rounded-xl border border-border bg-muted/50 p-4 text-sm leading-6 text-muted-foreground">This is a community report reviewed by a SafeSOS administrator. It is not an official agency warning. Follow instructions from the responsible authorities.</p>
+          <p className="mt-6 rounded-xl border border-border bg-muted/50 p-4 text-sm leading-6 text-muted-foreground">This is a community report reviewed by a Surakshit SOS administrator. It is not an official agency warning. Follow instructions from the responsible authorities.</p>
           <p className="mt-4 break-all text-xs text-muted-foreground">Report reference: {report.id}</p>
         </CardContent>
       </Card>

@@ -53,7 +53,7 @@ export function ReportStatus() {
     <main className="mx-auto min-h-svh w-full max-w-5xl px-4 py-6 pb-24 sm:px-7 sm:py-10">
       <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft aria-hidden="true" className="size-4" />Back to dashboard</Link>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
-        <div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">SafeSOS · resident view</p><h1 className="mt-1 text-3xl font-semibold tracking-[-0.04em]">My report status</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Status tokens stay in this browser. Reports remain unverified until an authorized person reviews them.</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">Surakshit SOS · resident view</p><h1 className="mt-1 text-3xl font-semibold tracking-[-0.04em]">My report status</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Status tokens stay in this browser. Reports remain unverified until an authorized person reviews them.</p></div>
         <Button variant="outline" className="min-h-11" onClick={retrySync} disabled={syncing}><RefreshCw aria-hidden="true" className={`size-4 ${syncing ? "animate-spin" : ""}`} />Retry queued reports</Button>
       </div>
       {error ? <p role="alert" className="mt-5 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</p> : null}

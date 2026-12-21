@@ -14,10 +14,10 @@ function safeNotificationUrl(value) {
 
 self.addEventListener("push", (event) => {
   let payload = {};
-  try { payload = event.data?.json() ?? {}; } catch { payload = { body: event.data?.text() ?? "Open SafeSOS to view the latest safety notice." }; }
-  const title = typeof payload.title === "string" ? payload.title.slice(0, 120) : "SafeSOS safety notice";
+  try { payload = event.data?.json() ?? {}; } catch { payload = { body: event.data?.text() ?? "Open Surakshit SOS to view the latest safety notice." }; }
+  const title = typeof payload.title === "string" ? payload.title.slice(0, 120) : "Surakshit SOS safety notice";
   const options = {
-    body: typeof payload.body === "string" ? payload.body.slice(0, 500) : "Open SafeSOS to view the latest safety notice.",
+    body: typeof payload.body === "string" ? payload.body.slice(0, 500) : "Open Surakshit SOS to view the latest safety notice.",
     tag: typeof payload.tag === "string" ? payload.tag.slice(0, 120) : "safesos-notice",
     data: { url: safeNotificationUrl(payload.url) },
     icon: "/icon.svg",

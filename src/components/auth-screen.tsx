@@ -43,9 +43,9 @@ export function AuthScreen({ mode = "signin" }: { mode?: "signin" | "signup" }) 
         <CardContent className="p-6 sm:p-8">
           <Link href="/" className="inline-flex min-h-11 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
             <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground"><ShieldCheck aria-hidden="true" className="size-5" /></span>
-            <span className="font-semibold">SafeSOS</span>
+            <span className="font-semibold">Surakshit SOS</span>
           </Link>
-          <h1 className="mt-7 text-2xl font-semibold tracking-tight">{isSignup ? "Create a resident account" : "Sign in to SafeSOS"}</h1>
+          <h1 className="mt-7 text-2xl font-semibold tracking-tight">{isSignup ? "Create a resident account" : "Sign in to Surakshit SOS"}</h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">{isSignup ? "New accounts start as residents. Verifier and coordinator access is assigned by an administrator." : "Your role controls which review and verification tools are available."}</p>
           <form onSubmit={submit} className="mt-6 space-y-4">
             {isSignup ? <div className="space-y-2"><Label htmlFor="name">Name</Label><Input id="name" name="name" autoComplete="name" minLength={2} maxLength={120} required /></div> : null}
@@ -55,7 +55,7 @@ export function AuthScreen({ mode = "signin" }: { mode?: "signin" | "signup" }) 
             <Button className="min-h-11 w-full" disabled={busy}>{busy ? "Please wait…" : isSignup ? "Create account" : "Sign in"}</Button>
           </form>
           <p className="mt-5 text-center text-sm text-muted-foreground">
-            {isSignup ? "Already registered? " : "New to SafeSOS? "}
+            {isSignup ? "Already registered? " : "New to Surakshit SOS? "}
             <Link className="font-semibold text-primary underline-offset-4 hover:underline" href={isSignup ? "/sign-in" : "/sign-up"}>{isSignup ? "Sign in" : "Create an account"}</Link>
           </p>
         </CardContent>

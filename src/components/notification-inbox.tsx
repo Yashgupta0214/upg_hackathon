@@ -273,10 +273,10 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       `${played ? "12-second buzzer started." : "Buzzer did not start; check device media volume and browser sound settings."} ${
         backgroundPush
           ? "Background phone push alerts are enabled — you will be alerted even when the tab is closed."
-          : "Phone notifications are enabled while SafeSOS is open. On iPhone, tap Share → Add to Home Screen for lock-screen push."
+          : "Phone notifications are enabled while Surakshit SOS is open. On iPhone, tap Share → Add to Home Screen for lock-screen push."
       }`,
     );
-    await showDeviceNotification({ id: "test", notice_id: "safesos-test", status: "test", created_at: new Date().toISOString(), title: "SafeSOS device alerts enabled", body: "New verified reports and emergency buzzers will appear here." });
+    await showDeviceNotification({ id: "test", notice_id: "safesos-test", status: "test", created_at: new Date().toISOString(), title: "Surakshit SOS device alerts enabled", body: "New verified reports and emergency buzzers will appear here." });
   }
 
   function toggleSound() {
@@ -338,7 +338,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
             {visibleItems.length > 0 ? <Button type="button" variant="ghost" className="min-h-11 gap-1.5 text-muted-foreground hover:text-destructive" onClick={clearAllAlerts}><Trash2 aria-hidden="true" className="size-4" />Clear all</Button> : null}
           </div>
         </div>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">Each new notice triggers a continuous 12-second buzzer and device notification while this page is open. For alerts while SafeSOS is closed, enable Browser alerts in Account settings; push needs VAPID configuration and the private worker. You can stop the buzzer early.</p>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">Each new notice triggers a continuous 12-second buzzer and device notification while this page is open. For alerts while Surakshit SOS is closed, enable Browser alerts in Account settings; push needs VAPID configuration and the private worker. You can stop the buzzer early.</p>
         {deviceMessage ? <p role="status" className="mt-2 text-sm text-muted-foreground">{deviceMessage}</p> : null}
         {message ? <p role="status" className="mt-3 text-sm text-destructive">{message}</p> : null}
         {visibleItems.length ? <ul className="mt-4 divide-y divide-border border-t border-border">{visibleItems.slice(0, 5).map((item) => {

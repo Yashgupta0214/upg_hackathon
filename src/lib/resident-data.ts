@@ -210,7 +210,7 @@ export async function loadResidentData(location: ResidentLocation): Promise<Resi
         area: areaLabel,
         category: "source" as const,
         label: agency === "police" ? "police" : agency === "fire" ? "fire dept" : "emergency alert",
-        source: agency === "police" ? "Official Police Report" : agency === "fire" ? "Official Fire Dept Report" : "SafeSOS admin broadcast",
+        source: agency === "police" ? "Official Police Report" : agency === "fire" ? "Official Fire Dept Report" : "Surakshit SOS admin broadcast",
         sourceUrl,
         updatedAt: formatDate(notice.created_at),
         issuedAt: formatDate(notice.created_at),

@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     process.env.BETTER_AUTH_URL?.trim().replace(/\/$/, "") ||
     (forwardedProto && forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(request.url).origin);
   const linkUrl = source_url || publicOrigin;
-  const linkTitle = source_url ? "Open official / reference link" : "Open SafeSOS live dashboard";
+  const linkTitle = source_url ? "Open official / reference link" : "Open Surakshit SOS live dashboard";
   const issuedAt = new Date().toLocaleString("en-IN", {
     dateStyle: "medium",
     timeStyle: "short",

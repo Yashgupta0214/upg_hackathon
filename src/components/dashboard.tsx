@@ -219,8 +219,8 @@ export function Dashboard() {
     label: liveLabel,
     region: liveRegion,
     introduction: liveWeather || liveAqi
-      ? `Real-time conditions for ${liveLabel} from Open-Meteo, combined with active SafeSOS alerts and verified resources within 25 km.`
-      : `Loading live weather, air quality, and nearby SafeSOS alerts for ${liveLabel}.`,
+      ? `Real-time conditions for ${liveLabel} from Open-Meteo, combined with active Surakshit SOS alerts and verified resources within 25 km.`
+      : `Loading live weather, air quality, and nearby Surakshit SOS alerts for ${liveLabel}.`,
   };
   const metrics = [
     {
@@ -270,7 +270,7 @@ export function Dashboard() {
               <ShieldCheck aria-hidden="true" className="size-5" />
             </span>
             <span className="min-w-0">
-              <span className="block text-lg font-semibold tracking-[-0.03em]">SafeSOS</span>
+              <span className="block text-lg font-semibold tracking-[-0.03em]">Surakshit SOS</span>
               <span className="block text-xs text-sidebar-foreground/65">Local safety, clearly</span>
             </span>
           </a>
@@ -289,7 +289,7 @@ export function Dashboard() {
           <div className="mt-8 px-3 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">{copy.operations}</div>
           <nav aria-label={copy.operations} className="mt-2 space-y-1">
             <Link href="/reports" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ClipboardList aria-hidden="true" className="size-4" />{copy.residentReports}</Link>
-            <button type="button" onClick={() => setChatOpen(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><MessageCircle aria-hidden="true" className="size-4 text-primary" />Ask SafeSOS</button>
+            <button type="button" onClick={() => setChatOpen(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><MessageCircle aria-hidden="true" className="size-4 text-primary" />Ask Surakshit SOS</button>
             <Link href="/responder" className="flex items-center gap-3 rounded-xl border border-primary/25 bg-primary/5 px-3 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-sidebar-ring"><Siren aria-hidden="true" className="size-4 text-primary" />Police &amp; Fire</Link>
             <Link href="/admin" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ShieldCheck aria-hidden="true" className="size-4" />Admin desk</Link>
             {profile && isVerifier(profile.role) ? <Link href="/verifier" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ShieldCheck aria-hidden="true" className="size-4" />{copy.verifierTasks}</Link> : null}
@@ -329,7 +329,7 @@ export function Dashboard() {
                 </span>
                 <div className="min-w-0">
                   <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-                    SafeSOS / {copy.safetyDesk}
+                    Surakshit SOS / {copy.safetyDesk}
                   </p>
                   <h1 className="mt-0.5 truncate text-xl font-semibold tracking-[-0.03em] sm:text-2xl">
                     {liveLabel} safety overview
@@ -406,7 +406,7 @@ export function Dashboard() {
           <NotificationInbox userId={profile?.id} />
 
           {locationNote ? <p role="status" className="mx-4 mt-3 rounded-xl border border-border bg-card px-4 py-2 text-xs text-muted-foreground sm:mx-7 2xl:mx-10">{locationNote}</p> : null}
-          <DemoNotice label={feed?.live ? "Live data · Open-Meteo + SafeSOS API" : feed?.apiConnected ? "API connected · waiting on weather feed" : feed?.cachedAt ? "Saved snapshot · may be outdated" : "Connecting to live feeds…"} message={feed?.live ? `Live weather and air quality from Open-Meteo for ${liveLabel}${feed.live.fetched_at ? ` (updated ${formatDate(feed.live.fetched_at)})` : ""}. Alerts and resources come from the SafeSOS database within 25 km.` : feed?.cachedAt ? `Showing data saved ${formatDate(feed.cachedAt)}. It may be outdated or expired; check the source and timestamps before acting. For immediate danger, call 112.` : "Fetching real-time weather, air quality, and nearby SafeSOS alerts for your location."} />
+          <DemoNotice label={feed?.live ? "Live data · Open-Meteo + Surakshit SOS API" : feed?.apiConnected ? "API connected · waiting on weather feed" : feed?.cachedAt ? "Saved snapshot · may be outdated" : "Connecting to live feeds…"} message={feed?.live ? `Live weather and air quality from Open-Meteo for ${liveLabel}${feed.live.fetched_at ? ` (updated ${formatDate(feed.live.fetched_at)})` : ""}. Alerts and resources come from the Surakshit SOS database within 25 km.` : feed?.cachedAt ? `Showing data saved ${formatDate(feed.cachedAt)}. It may be outdated or expired; check the source and timestamps before acting. For immediate danger, call 112.` : "Fetching real-time weather, air quality, and nearby Surakshit SOS alerts for your location."} />
 
           <main id="main-content" className="w-full px-4 pb-20 pt-5 sm:px-7 sm:pt-7 xl:pb-10 2xl:px-10">
             <section id="overview" aria-labelledby="overview-title">
@@ -439,7 +439,7 @@ export function Dashboard() {
             </section>
 
             <DailyBriefingCard area={liveArea} metrics={metrics} alertCount={alerts.length} title={copy.dailyBriefing} note={feed?.live ? `Live summary · ${liveLabel}` : "Loading live summary…"} />
-            <section id="assistant" aria-label="SafeSOS Safety Assistant" className="mt-5">
+            <section id="assistant" aria-label="Surakshit SOS Safety Assistant" className="mt-5">
               <GroundedHelp language={language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : "en-IN"} />
             </section>
 
@@ -563,7 +563,7 @@ export function Dashboard() {
             </div>
 
             <footer className="mt-8 flex flex-col gap-2 border-t border-border pt-5 text-xs leading-5 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-              <span>SafeSOS · Weather and air quality from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-primary">Open-Meteo</a>. Local alerts and resources come from the SafeSOS API.</span>
+              <span>Surakshit SOS · Weather and air quality from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-primary">Open-Meteo</a>. Local alerts and resources come from the Surakshit SOS API.</span>
               <a href="tel:112" className="inline-flex w-fit items-center gap-1.5 font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 <PhoneCall aria-hidden="true" className="size-3.5" />
                 Call 112 for emergency assistance
@@ -580,16 +580,16 @@ export function Dashboard() {
       <button
         type="button"
         onClick={() => setChatOpen(true)}
-        aria-label="Open SafeSOS Safety Assistant"
+        aria-label="Open Surakshit SOS Safety Assistant"
         className="fixed bottom-20 right-4 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring xl:bottom-6 xl:right-6"
       >
         <MessageCircle aria-hidden="true" className="size-5" />
-        <span>Ask SafeSOS</span>
+        <span>Ask Surakshit SOS</span>
       </button>
       <Sheet open={chatOpen} onOpenChange={setChatOpen}>
         <SheetContent side="right" className="flex w-full flex-col gap-0 p-4 sm:max-w-md sm:p-5">
           <SheetHeader className="sr-only">
-            <SheetTitle>SafeSOS Safety Assistant</SheetTitle>
+            <SheetTitle>Surakshit SOS Safety Assistant</SheetTitle>
           </SheetHeader>
           <div className="min-h-0 flex-1 pt-6">
             <GroundedHelp language={language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : "en-IN"} variant="drawer" />

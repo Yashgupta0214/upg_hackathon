@@ -167,7 +167,7 @@ export function MapPreview({ center, config, features, label, isGps }: Props) {
 
       <figcaption className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-muted-foreground">
         <span>
-          {center.latitude.toFixed(4)}, {center.longitude.toFixed(4)} · zoom {zoom} · {markers.length} nearby SafeSOS markers
+          {center.latitude.toFixed(4)}, {center.longitude.toFixed(4)} · zoom {zoom} · {markers.length} nearby Surakshit SOS markers
         </span>
         <div className="flex flex-wrap items-center gap-3">
           <a href={osmLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4">

@@ -151,7 +151,7 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold tracking-[-0.02em] text-foreground">SafeSOS Safety Assistant</h2>
+              <h2 className="font-semibold tracking-[-0.02em] text-foreground">Surakshit SOS Safety Assistant</h2>
               <Badge variant="outline" className="border-border bg-background text-[0.7rem] font-medium text-muted-foreground">
                 <ShieldCheck aria-hidden="true" className="mr-1 size-3 text-primary" />
                 Source-grounded
@@ -212,7 +212,7 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
             <div key={message.id} className="flex justify-start">
               <div className="max-w-[92%] rounded-2xl rounded-tl-sm border border-border bg-card px-3.5 py-2.5 text-sm leading-6 text-foreground">
                 <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[0.7rem] font-semibold text-muted-foreground">SafeSOS Assistant</span>
+                  <span className="text-[0.7rem] font-semibold text-muted-foreground">Surakshit SOS Assistant</span>
                   {message.result?.fromOfflineCache ? (
                     <Badge variant="outline" className="border-amber-300 bg-amber-50 px-1.5 py-0 text-[0.65rem] font-medium text-amber-900">Saved offline</Badge>
                   ) : message.result?.mode === "agent" ? (
@@ -279,7 +279,7 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
 
       <form onSubmit={handleSubmit} className="mt-3 flex gap-2">
         <div className="min-w-0 flex-1">
-          <Label htmlFor={inputId} className="sr-only">Ask SafeSOS safety assistant</Label>
+          <Label htmlFor={inputId} className="sr-only">Ask Surakshit SOS safety assistant</Label>
           <Input
             id={inputId}
             value={question}

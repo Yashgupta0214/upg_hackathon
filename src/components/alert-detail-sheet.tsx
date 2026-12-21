@@ -39,7 +39,7 @@ export function AlertDetailSheet({
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">{alert.guidance}</p>
               </section>
               <p className="text-xs leading-5 text-muted-foreground">
-                This is a labelled replay fixture. It is not a live alert and SafeSOS has not contacted emergency services.
+                This is a labelled replay fixture. It is not a live alert and Surakshit SOS has not contacted emergency services.
               </p>
             </div>
           </>

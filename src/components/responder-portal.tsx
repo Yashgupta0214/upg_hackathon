@@ -799,7 +799,7 @@ export function ResponderPortal() {
                     </p>
                     <p className="mt-0.5 text-xs leading-5 text-emerald-900">
                       {submitSuccess.alertAll
-                        ? "Live device broadcast was requested for all active SafeSOS dashboards."
+                        ? "Live device broadcast was requested for all active Surakshit SOS dashboards."
                         : "Saved to the verified incident feed without triggering the live buzzer."}
                     </p>
                   </div>
@@ -1045,7 +1045,7 @@ export function ResponderPortal() {
                           Alert &amp; buzz all live devices immediately
                         </span>
                         <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-                          When checked, SafeSOS also broadcasts an immediate live alert and buzzer notification to connected dashboards.
+                          When checked, Surakshit SOS also broadcasts an immediate live alert and buzzer notification to connected dashboards.
                         </span>
                       </span>
                     </label>
