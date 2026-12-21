@@ -7,6 +7,10 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:worker": "node --env-file-if-exists=.env.local apps/worker/index.mjs",
+    "worker:once": "node --env-file-if-exists=.env.local apps/worker/index.mjs --once",
+    "worker:demo-delivery": "node --env-file-if-exists=.env.local apps/worker/demo-delivery.mjs",
+    "test:worker": "node --test apps/worker/worker.test.mjs",
     "build": "next build --webpack",
     "start": "node .next/standalone/server.js",
     "db:migrate": "node scripts/migrate.mjs",

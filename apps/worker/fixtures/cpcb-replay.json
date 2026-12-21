@@ -1,0 +1,12 @@
+{
+  "kind": "observation",
+  "external_id": "person4-delhi-aqi-001",
+  "is_test": true,
+  "metric": "aqi",
+  "value": 180,
+  "unit": null,
+  "category": "Moderate",
+  "station": "Fictional Delhi station",
+  "source_url": "https://example.test/safesos/cpcb-replay",
+  "location": [77.209, 28.614]
+}

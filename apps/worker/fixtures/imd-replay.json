@@ -1,0 +1,11 @@
+{
+  "kind": "observation",
+  "external_id": "person4-nashik-temperature-001",
+  "is_test": true,
+  "metric": "temperature",
+  "value": 39,
+  "unit": "°C",
+  "station": "Fictional Nashik station",
+  "source_url": "https://example.test/safesos/imd-replay",
+  "location": [73.79, 20.0]
+}
