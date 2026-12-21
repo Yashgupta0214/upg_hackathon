@@ -23,6 +23,7 @@ import {
   Wind,
 } from "lucide-react";
 import { AlertCard } from "@/components/alert-card";
+import { BrandMark } from "@/components/brand-mark";
 import { AlertDetailSheet } from "@/components/alert-detail-sheet";
 import { DailyBriefingCard } from "@/components/daily-briefing-card";
 import { MonitoringChart } from "@/components/monitoring-chart";
@@ -279,9 +280,7 @@ export function Dashboard() {
       <div className="flex min-h-svh w-full bg-background">
         <aside className="sticky top-0 hidden h-svh w-[268px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 text-sidebar-foreground xl:flex">
           <a href="#overview" className="flex items-center gap-3 rounded-lg px-2 py-1 focus-visible:outline-2 focus-visible:outline-sidebar-ring">
-            <span className="flex size-10 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
-              <ShieldCheck aria-hidden="true" className="size-5" />
-            </span>
+            <BrandMark className="size-10 shrink-0 drop-shadow-sm" />
             <span className="min-w-0">
               <span className="block text-lg font-semibold tracking-[-0.03em]">Surakshit SOS</span>
               <span className="block text-xs text-sidebar-foreground/65">Local safety, clearly</span>
@@ -337,9 +336,7 @@ export function Dashboard() {
           <header className="border-b border-border bg-card px-4 py-4 sm:px-7 2xl:px-10">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground lg:hidden">
-                  <ShieldCheck aria-hidden="true" className="size-5" />
-                </span>
+                <BrandMark className="size-9 shrink-0 drop-shadow-sm lg:hidden" />
                 <div className="min-w-0">
                   <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
                     Surakshit SOS / {copy.safetyDesk}

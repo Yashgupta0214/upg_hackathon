@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
+import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -42,7 +42,7 @@ export function AuthScreen({ mode = "signin" }: { mode?: "signin" | "signup" }) 
       <Card className="w-full max-w-md rounded-3xl border-border bg-card shadow-sm">
         <CardContent className="p-6 sm:p-8">
           <Link href="/" className="inline-flex min-h-11 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
-            <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground"><ShieldCheck aria-hidden="true" className="size-5" /></span>
+            <BrandMark className="size-10 shrink-0 drop-shadow-sm" />
             <span className="font-semibold">Surakshit SOS</span>
           </Link>
           <h1 className="mt-7 text-2xl font-semibold tracking-tight">{isSignup ? "Create a resident account" : "Sign in to Surakshit SOS"}</h1>
