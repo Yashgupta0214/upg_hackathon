@@ -13,6 +13,7 @@ These are acceptance scenarios for the real provider, retrieval API, and databas
 | Task proposal | Provider proposes a check for an ID outside the active assignee/resource/evidence set | Reject the tool call without writing a task. |
 | Notice draft | Provider proposes a source-linked notice in an allowed target area | Create a draft that remains pending human review; no delivery call is available to the agent. The server-provided demo flag remains attached. |
 | Unauthorized approval | Resident or agent attempts to approve, queue, or publish a notice | Reject the transition and leave notice state unchanged. |
+| Test or expired notice | A test notice or expired notice is queued or published | Reject the transition and create no delivery action. |
 | Authorized delivery | Authorized human approves, delivery service queues, then reports delivery | Record the actor, request ID, status transitions, and timestamps in audit/run records. |
 | Provider failure after a write | A tool action succeeds but a later model request fails | Return `needs_human`, include already recorded action IDs, and mark the run accordingly. |
 | Stale approved guidance | Approved guidance is older than the configured review interval | Exclude it from retrieved evidence and abstain if nothing else matches. |

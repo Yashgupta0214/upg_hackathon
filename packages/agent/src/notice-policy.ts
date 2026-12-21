@@ -66,6 +66,16 @@ export function applyNoticeTransition(
       throw new Error("A notice cannot be published without a recorded human approval.");
     }
   }
+  if (command.nextStatus === "queued" || command.nextStatus === "published") {
+    if (current.isTest) throw new Error("Test notices cannot enter delivery or publication states.");
+    if (current.expiresAt) {
+      const expiry = Date.parse(current.expiresAt);
+      const transitionTime = Date.parse(command.occurredAt);
+      if (!Number.isFinite(expiry) || !Number.isFinite(transitionTime) || expiry <= transitionTime) {
+        throw new Error("Expired or invalidly dated notices cannot enter delivery or publication states.");
+      }
+    }
+  }
 
   const notice: NoticeRecord = {
     ...current,
