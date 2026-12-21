@@ -7,54 +7,114 @@ export type SafetyObservation = { metric: string; value_numeric?: number | null;
 export type MapFeature = { id?: string; geometry?: { type: string; coordinates: unknown }; properties?: { headline?: string; hazard_type?: string; severity?: string } };
 export type MapConfig = { tile_url: string; attribution: string; attribution_url: string };
 export type ApiDashboard = { alerts: Array<{ id: string; hazard_type?: string; headline?: string; instruction?: string | null; severity?: string; status?: string; source_url?: string | null; issued_at?: string | null; expires_at?: string | null }>; resources: ApiResource[]; observations: SafetyObservation[] };
-export type ResidentFeed = { alerts: DemoAlert[]; resources: DemoResource[]; apiConnected: boolean; observations: SafetyObservation[]; mapFeatures: MapFeature[]; mapConfig: MapConfig | null; mapCenter: { latitude: number; longitude: number }; cachedAt?: string };
 
-type SavedResidentFeed = Omit<ResidentFeed, "apiConnected" | "cachedAt"> & { version: 1; cachedAt: string };
+export type LiveConditions = {
+  location: {
+    latitude: number;
+    longitude: number;
+    label: string | null;
+    locality: string | null;
+    region: string | null;
+    source: string | null;
+  };
+  weather: {
+    temperature_c: number | null;
+    feels_like_c: number | null;
+    humidity_pct: number | null;
+    wind_kmh: number | null;
+    condition: string;
+    observed_at: string | null;
+    source: string;
+    source_url: string;
+  } | null;
+  air_quality: {
+    us_aqi: number | null;
+    band: string;
+    pm2_5: number | null;
+    pm10: number | null;
+    observed_at: string | null;
+    source: string;
+    source_url: string;
+    trend: Array<{ time: string; label: string; value: number }>;
+  } | null;
+  fetched_at: string;
+};
+
+export type ResidentLocation = {
+  key: string;
+  lat: number;
+  lon: number;
+  fallbackLabel: string;
+  isGps: boolean;
+};
+
+export type ResidentFeed = {
+  alerts: DemoAlert[];
+  resources: DemoResource[];
+  apiConnected: boolean;
+  observations: SafetyObservation[];
+  live: LiveConditions | null;
+  mapFeatures: MapFeature[];
+  mapConfig: MapConfig | null;
+  mapCenter: { latitude: number; longitude: number };
+  cachedAt?: string;
+};
+
+type SavedResidentFeed = Omit<ResidentFeed, "apiConnected" | "cachedAt"> & { version: 2; cachedAt: string };
 const RESIDENT_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1_000;
-const cacheKey = (area: AreaKey) => `safesos-resident-snapshot-v1:${area}`;
+const cacheKey = (key: string) => `safesos-resident-snapshot-v2:${key}`;
 
-function saveResidentFeed(area: AreaKey, feed: Omit<ResidentFeed, "apiConnected" | "cachedAt">): string | undefined {
+function saveResidentFeed(key: string, feed: Omit<ResidentFeed, "apiConnected" | "cachedAt">): string | undefined {
   const cachedAt = new Date().toISOString();
   try {
-    const saved: SavedResidentFeed = { ...feed, version: 1, cachedAt };
-    window.localStorage.setItem(cacheKey(area), JSON.stringify(saved));
+    const saved: SavedResidentFeed = { ...feed, version: 2, cachedAt };
+    window.localStorage.setItem(cacheKey(key), JSON.stringify(saved));
     return cachedAt;
   } catch {
-    // Fresh API data remains usable if storage is unavailable or full.
     return undefined;
   }
 }
 
-function readResidentFeed(area: AreaKey): ResidentFeed | null {
+function readResidentFeed(key: string): ResidentFeed | null {
   try {
-    const raw = window.localStorage.getItem(cacheKey(area));
+    const raw = window.localStorage.getItem(cacheKey(key));
     if (!raw) return null;
     const saved: unknown = JSON.parse(raw);
     if (!saved || typeof saved !== "object") return null;
     const candidate = saved as Partial<SavedResidentFeed>;
     const cachedAt = typeof candidate.cachedAt === "string" ? Date.parse(candidate.cachedAt) : NaN;
-    if (candidate.version !== 1 || !Number.isFinite(cachedAt) || Date.now() - cachedAt > RESIDENT_CACHE_MAX_AGE_MS || cachedAt > Date.now() + 60_000) return null;
+    if (candidate.version !== 2 || !Number.isFinite(cachedAt) || Date.now() - cachedAt > RESIDENT_CACHE_MAX_AGE_MS || cachedAt > Date.now() + 60_000) return null;
     if (!Array.isArray(candidate.alerts) || !Array.isArray(candidate.resources) || !Array.isArray(candidate.observations) || !Array.isArray(candidate.mapFeatures)) return null;
-    return { ...candidate, apiConnected: false, cachedAt: new Date(cachedAt).toISOString() } as ResidentFeed;
+    return { ...candidate, live: candidate.live ?? null, apiConnected: false, cachedAt: new Date(cachedAt).toISOString() } as ResidentFeed;
   } catch {
     return null;
   }
 }
 
-const areas: Record<AreaKey, { lat: number; lon: number; bbox: string }> = {
-  delhi: { lat: 28.5245, lon: 77.2066, bbox: "76.85,28.4,77.35,28.75" },
-  "north-maharashtra": { lat: 20.0063, lon: 73.7900, bbox: "73.55,19.8,74.1,20.2" },
+export const presetAreas: Record<AreaKey, ResidentLocation> = {
+  delhi: { key: "delhi", lat: 28.5245, lon: 77.2066, fallbackLabel: "South Delhi", isGps: false },
+  "north-maharashtra": { key: "north-maharashtra", lat: 20.0063, lon: 73.7900, fallbackLabel: "North Maharashtra", isGps: false },
 };
 
-export async function loadResidentData(areaKey: AreaKey): Promise<ResidentFeed> {
-  const center = areas[areaKey];
+function bboxAround(lat: number, lon: number, deltaDeg = 0.25): { west: number; south: number; east: number; north: number; param: string } {
+  const west = Math.max(-180, lon - deltaDeg);
+  const east = Math.min(180, lon + deltaDeg);
+  const south = Math.max(-90, lat - deltaDeg);
+  const north = Math.min(90, lat + deltaDeg);
+  return { west, south, east, north, param: `${west.toFixed(4)},${south.toFixed(4)},${east.toFixed(4)},${north.toFixed(4)}` };
+}
+
+export async function loadResidentData(location: ResidentLocation): Promise<ResidentFeed> {
+  const bounds = bboxAround(location.lat, location.lon, 0.25);
   try {
-    const dashboard = await apiData<ApiDashboard>(`/api/v1/dashboard?lat=${center.lat}&lon=${center.lon}&radius_m=12000`);
-    const alertData = await apiData<ApiAlert[]>(`/api/v1/alerts?bbox=${center.bbox}&limit=100`).catch(() => []);
-    const [map, mapConfig] = await Promise.all([
-      apiData<{ features: MapFeature[] }>(`/api/v1/map/features?west=${center.bbox.split(",")[0]}&south=${center.bbox.split(",")[1]}&east=${center.bbox.split(",")[2]}&north=${center.bbox.split(",")[3]}`).catch(() => ({ features: [] })),
+    const [dashboard, alertData, map, mapConfig, live] = await Promise.all([
+      apiData<ApiDashboard>(`/api/v1/dashboard?lat=${location.lat}&lon=${location.lon}&radius_m=25000`),
+      apiData<ApiAlert[]>(`/api/v1/alerts?bbox=${bounds.param}&limit=100`).catch(() => []),
+      apiData<{ features: MapFeature[] }>(`/api/v1/map/features?west=${bounds.west.toFixed(4)}&south=${bounds.south.toFixed(4)}&east=${bounds.east.toFixed(4)}&north=${bounds.north.toFixed(4)}`).catch(() => ({ features: [] })),
       apiData<MapConfig>("/api/v1/map/config").catch(() => null),
+      apiData<LiveConditions>(`/api/v1/live-conditions?lat=${location.lat}&lon=${location.lon}`).catch(() => null),
     ]);
+    const areaLabel = live?.location.label || location.fallbackLabel;
     const alertById = new Map(alertData.map((item) => [item.id, item]));
     const alerts = dashboard.alerts.map((nearby) => alertById.get(nearby.id) ?? {
       id: nearby.id,
@@ -71,7 +131,7 @@ export async function loadResidentData(areaKey: AreaKey): Promise<ResidentFeed> 
         id: alert.id,
         title: alert.headline,
         detail: alert.instruction || alert.description || "No additional instruction was provided by the source.",
-        area: areaKey === "delhi" ? "South Delhi" : "North Maharashtra",
+        area: areaLabel,
         category: "source" as const,
         label: alert.hazard_type.replaceAll("_", " "),
         source: alert.issuer || "Source attribution unavailable",
@@ -92,11 +152,28 @@ export async function loadResidentData(areaKey: AreaKey): Promise<ResidentFeed> 
       lastChecked: formatDate(resource.last_verified_at),
       trust: resource.last_verified_at ? "demo" as const : "stale" as const,
     }));
-    const feed = { alerts, resources, observations: dashboard.observations, mapFeatures: map.features, mapConfig, mapCenter: { latitude: center.lat, longitude: center.lon } };
-    const cachedAt = saveResidentFeed(areaKey, feed);
+    const feed = {
+      alerts,
+      resources,
+      observations: dashboard.observations,
+      live,
+      mapFeatures: map.features,
+      mapConfig,
+      mapCenter: { latitude: location.lat, longitude: location.lon },
+    };
+    const cachedAt = saveResidentFeed(location.key, feed);
     return { ...feed, apiConnected: true, cachedAt };
   } catch {
-    return readResidentFeed(areaKey) ?? { alerts: [], resources: [], apiConnected: false, observations: [], mapFeatures: [], mapConfig: null, mapCenter: { latitude: center.lat, longitude: center.lon } };
+    return readResidentFeed(location.key) ?? {
+      alerts: [],
+      resources: [],
+      apiConnected: false,
+      observations: [],
+      live: null,
+      mapFeatures: [],
+      mapConfig: null,
+      mapCenter: { latitude: location.lat, longitude: location.lon },
+    };
   }
 }
 

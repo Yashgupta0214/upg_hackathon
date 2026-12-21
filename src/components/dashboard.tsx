@@ -9,6 +9,7 @@ import {
   Building2,
   ChevronRight,
   ClipboardList,
+  LocateFixed,
   Map,
   MapPin,
   MessageCircle,
@@ -47,7 +48,7 @@ import { demoAreas, type AreaKey, type DemoAlert } from "@/lib/demo-data";
 import { translations, type Language } from "@/lib/translations";
 import { getLanguageServerSnapshot, getLanguageSnapshot, saveLanguage, subscribeToLanguage } from "@/lib/language-store";
 import { apiData, formatDate, isOperator, isVerifier, type Profile } from "@/lib/api-client";
-import { loadResidentData } from "@/lib/resident-data";
+import { loadResidentData, presetAreas, type ResidentLocation } from "@/lib/resident-data";
 import { GroundedHelp } from "@/components/grounded-help";
 import { MapPreview } from "@/components/map-preview";
 import { NotificationInbox } from "@/components/notification-inbox";
@@ -130,6 +131,9 @@ function DashboardSearch({ value, onChange, placeholder }: { value: string; onCh
 
 export function Dashboard() {
   const [areaKey, setAreaKey] = useState<AreaKey>("delhi");
+  const [activeLocation, setActiveLocation] = useState<ResidentLocation>(presetAreas.delhi);
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState<string>("");
   const [reportOpen, setReportOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [selectedAlert, setSelectedAlert] = useState<DemoAlert | null>(null);
@@ -140,17 +144,50 @@ export function Dashboard() {
   const language = useSyncExternalStore(subscribeToLanguage, getLanguageSnapshot, getLanguageServerSnapshot);
   const copy = translations[language];
 
+  function detectLocation(silent = false) {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      if (!silent) setLocationNote("Geolocation is unavailable in this browser. Pick an area above.");
+      return;
+    }
+    setLocating(true);
+    if (!silent) setLocationNote("");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = Number(position.coords.latitude.toFixed(4));
+        const lon = Number(position.coords.longitude.toFixed(4));
+        setActiveLocation({
+          key: `gps-${lat.toFixed(2)}-${lon.toFixed(2)}`,
+          lat,
+          lon,
+          fallbackLabel: `${lat.toFixed(3)}, ${lon.toFixed(3)}`,
+          isGps: true,
+        });
+        setLocationNote("");
+        setLocating(false);
+      },
+      () => {
+        setLocating(false);
+        if (!silent) setLocationNote("Location permission denied. Showing the selected area instead.");
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300_000 },
+    );
+  }
+
   useEffect(() => {
     document.documentElement.lang = language === "en" ? "en-IN" : language === "hi" ? "hi-IN" : "mr-IN";
   }, [language]);
 
   useEffect(() => {
+    detectLocation(true);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     void apiData<Profile>("/api/v1/me").then((user) => { if (active) setProfile(user); }).catch(() => { if (active) setProfile(null); });
     setFeed(null);
-    void loadResidentData(areaKey).then((data) => { if (active) setFeed(data); });
+    void loadResidentData(activeLocation).then((data) => { if (active) setFeed(data); });
     return () => { active = false; };
-  }, [areaKey]);
+  }, [activeLocation]);
 
   function changeLanguage(value: string) {
     if (value !== "en" && value !== "hi" && value !== "mr") return;
@@ -158,20 +195,46 @@ export function Dashboard() {
   }
 
   const area = demoAreas[areaKey];
-  const metrics = area.metrics.map((metric) => {
-    const observation = feed?.observations.find((item) => metric.kind === "air" ? item.metric.toLowerCase() === "aqi" : metric.kind === "heat" ? item.metric.toLowerCase() === "temperature" : false);
-    if (!feed || (!feed.apiConnected && !feed.cachedAt) || !observation) return metric;
-    const value = observation.value_numeric ?? observation.value_text ?? metric.value;
-    const unit = observation.unit || (observation.metric.toLowerCase() === "aqi" ? "AQI" : "");
-    const updated = observation.observed_at ? ` · ${formatDate(observation.observed_at)}` : "";
-    const source = observation.station || (observation.is_test ? "Exercise reading" : "API observation");
-    return { ...metric, value: `${value}${unit && unit !== "AQI" ? ` ${unit}` : ""}`, note: `${source}${updated}` };
-  });
+  const liveLabel = feed?.live?.location.label || (activeLocation.isGps ? activeLocation.fallbackLabel : area.label);
+  const liveRegion = feed?.live?.location.region || (activeLocation.isGps ? "Current location" : area.region);
+  const liveWeather = feed?.live?.weather ?? null;
+  const liveAqi = feed?.live?.air_quality ?? null;
+  const liveArea = {
+    ...area,
+    label: liveLabel,
+    region: liveRegion,
+    introduction: liveWeather || liveAqi
+      ? `Real-time conditions for ${liveLabel} from Open-Meteo, combined with active SafeSOS alerts and verified resources within 25 km.`
+      : `Loading live weather, air quality, and nearby SafeSOS alerts for ${liveLabel}.`,
+  };
+  const metrics = [
+    {
+      kind: "air" as const,
+      label: "Air quality",
+      value: liveAqi?.us_aqi != null ? `${liveAqi.us_aqi}` : "—",
+      note: liveAqi?.us_aqi != null
+        ? `US AQI · ${liveAqi.band}${liveAqi.pm2_5 != null ? ` · PM2.5 ${liveAqi.pm2_5}` : ""}`
+        : feed ? "Unavailable right now" : "Loading live AQI…",
+    },
+    {
+      kind: "heat" as const,
+      label: "Temperature",
+      value: liveWeather?.temperature_c != null ? `${liveWeather.temperature_c}°C` : "—",
+      note: liveWeather?.temperature_c != null
+        ? `${liveWeather.condition}${liveWeather.humidity_pct != null ? ` · ${liveWeather.humidity_pct}% humidity` : ""}`
+        : feed ? "Unavailable right now" : "Loading live weather…",
+    },
+    {
+      kind: "reports" as const,
+      label: "Nearby alerts",
+      value: feed ? `${feed.alerts.length}` : "—",
+      note: feed ? "Active records within 25 km" : "Checking nearby alerts…",
+    },
+  ];
   const query = searchQuery.trim().toLocaleLowerCase();
   const matchesQuery = (...values: string[]) => !query || values.some((value) => value.toLocaleLowerCase().includes(query));
-  const hasFeedData = Boolean(feed && (feed.apiConnected || feed.cachedAt));
-  const areaAlerts = hasFeedData ? feed!.alerts : area.alerts;
-  const areaResources = hasFeedData ? feed!.resources : area.resources;
+  const areaAlerts = feed?.alerts ?? [];
+  const areaResources = feed?.resources ?? [];
   const alerts = areaAlerts.filter((alert) => matchesQuery(alert.title, alert.detail, alert.area, alert.source, alert.label));
   const resources = areaResources.filter((resource) => matchesQuery(resource.name, resource.area, resource.availability));
   const sourceAlerts = alerts.filter((alert) => alert.category === "source");
@@ -252,24 +315,40 @@ export function Dashboard() {
                     SafeSOS / {copy.safetyDesk}
                   </p>
                   <h1 className="mt-0.5 truncate text-xl font-semibold tracking-[-0.03em] sm:text-2xl">
-                    {area.label} safety overview
+                    {liveLabel} safety overview
                   </h1>
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => detectLocation(false)}
+                  disabled={locating}
+                  className="h-10 gap-1.5 px-3"
+                >
+                  <LocateFixed aria-hidden="true" className="size-4 text-primary" />
+                  <span className="hidden sm:inline">{locating ? "Locating…" : "Use my location"}</span>
+                </Button>
                 <Select
-                  value={areaKey}
+                  value={activeLocation.isGps ? "gps" : areaKey}
                   onValueChange={(value) => {
-                    if (value === "delhi" || value === "north-maharashtra") setAreaKey(value);
+                    if (value === "delhi" || value === "north-maharashtra") {
+                      setAreaKey(value);
+                      setActiveLocation(presetAreas[value]);
+                      setLocationNote("");
+                    }
                   }}
                 >
-                  <SelectTrigger aria-label="Choose a demonstration location" className="h-10 min-w-36 bg-background sm:min-w-48">
+                  <SelectTrigger aria-label="Choose location" className="h-10 min-w-36 bg-background sm:min-w-48">
                     <MapPin aria-hidden="true" className="size-4 text-primary" />
                     <SelectValue placeholder="Choose area" />
                   </SelectTrigger>
                   <SelectContent align="end">
                     <SelectGroup>
-                      <SelectLabel>Sample locations</SelectLabel>
+                      <SelectLabel>Locations</SelectLabel>
+                      {activeLocation.isGps ? <SelectItem value="gps">{liveLabel} (GPS)</SelectItem> : null}
                       <SelectItem value="delhi">South Delhi</SelectItem>
                       <SelectItem value="north-maharashtra">North Maharashtra</SelectItem>
                     </SelectGroup>
@@ -308,17 +387,18 @@ export function Dashboard() {
 
           <NotificationInbox userId={profile?.id} />
 
-          <DemoNotice label={feed?.apiConnected ? "API connected · source-labelled records" : feed?.cachedAt ? "Saved snapshot · may be outdated" : copy.prototypeData} message={feed?.apiConnected ? "Alerts and resources come from the SafeSOS API. Latest readings may be fixture replays; the trend chart and local report count remain sample data." : feed?.cachedAt ? `Showing data saved ${formatDate(feed.cachedAt)}. It may be outdated or expired; check the source and timestamps before acting. For immediate danger, call 112.` : copy.demoMessage} />
+          {locationNote ? <p role="status" className="mx-4 mt-3 rounded-xl border border-border bg-card px-4 py-2 text-xs text-muted-foreground sm:mx-7 2xl:mx-10">{locationNote}</p> : null}
+          <DemoNotice label={feed?.live ? "Live data · Open-Meteo + SafeSOS API" : feed?.apiConnected ? "API connected · waiting on weather feed" : feed?.cachedAt ? "Saved snapshot · may be outdated" : "Connecting to live feeds…"} message={feed?.live ? `Live weather and air quality from Open-Meteo for ${liveLabel}${feed.live.fetched_at ? ` (updated ${formatDate(feed.live.fetched_at)})` : ""}. Alerts and resources come from the SafeSOS database within 25 km.` : feed?.cachedAt ? `Showing data saved ${formatDate(feed.cachedAt)}. It may be outdated or expired; check the source and timestamps before acting. For immediate danger, call 112.` : "Fetching real-time weather, air quality, and nearby SafeSOS alerts for your location."} />
 
           <main id="main-content" className="w-full px-4 pb-20 pt-5 sm:px-7 sm:pt-7 xl:pb-10 2xl:px-10">
             <section id="overview" aria-labelledby="overview-title">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <p className="text-sm font-medium text-primary">{area.region} · {copy.selectedArea}</p>
+                  <p className="text-sm font-medium text-primary">{liveRegion} · {activeLocation.isGps ? "live GPS location" : copy.selectedArea}</p>
                   <h2 id="overview-title" className="mt-1 text-xl font-semibold tracking-[-0.035em] text-foreground sm:text-2xl">{copy.areaConditions}</h2>
-                  <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{area.introduction}</p>
+                  <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{liveArea.introduction}</p>
                 </div>
-                <Badge variant="outline" className="border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">{copy.demoStatus}</Badge>
+                <Badge variant="outline" className="border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">{feed?.live ? "Live · Open-Meteo" : "Checking live feeds"}</Badge>
               </div>
 
               <dl className="mt-5 grid overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-3">
@@ -340,13 +420,13 @@ export function Dashboard() {
               </dl>
             </section>
 
-            <DailyBriefingCard area={area} metrics={metrics} alertCount={alerts.length} title={copy.dailyBriefing} note={feed?.apiConnected ? "Template summary · source-labelled readings" : copy.dailyBriefingNote} />
+            <DailyBriefingCard area={liveArea} metrics={metrics} alertCount={alerts.length} title={copy.dailyBriefing} note={feed?.live ? `Live summary · ${liveLabel}` : "Loading live summary…"} />
             <section id="assistant" aria-label="SafeSOS Safety Assistant" className="mt-5">
               <GroundedHelp language={language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : "en-IN"} />
             </section>
 
             <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,0.75fr)]">
-              <MonitoringChart areaLabel={area.label} values={area.monitoringTrend} language={language} />
+              <MonitoringChart areaLabel={liveLabel} points={liveAqi?.trend ?? []} language={language} sourceNote={liveAqi?.trend.length ? `Last ${liveAqi.trend.length} hourly readings · Open-Meteo Air Quality` : undefined} />
               <ResourceReadinessCard resources={resources} language={language} />
             </div>
 
@@ -358,7 +438,7 @@ export function Dashboard() {
                       id="alerts-title"
                       title={copy.alertsReports}
                       description={copy.alertsDescription}
-                      action={<span className="text-xs font-medium text-muted-foreground">{alerts.length} sample items</span>}
+                      action={<span className="text-xs font-medium text-muted-foreground">{alerts.length} active items</span>}
                     />
                     <Tabs defaultValue="all" className="w-full">
                       <TabsList variant="line" className="w-full justify-start gap-1 border-b border-border">
@@ -366,9 +446,9 @@ export function Dashboard() {
                         <TabsTrigger value="source" className="flex-none px-3">{copy.sourceReplay} <span className="ml-1 text-xs text-muted-foreground">{sourceAlerts.length}</span></TabsTrigger>
                         <TabsTrigger value="community" className="flex-none px-3">{copy.localReports} <span className="ml-1 text-xs text-muted-foreground">{communityAlerts.length}</span></TabsTrigger>
                       </TabsList>
-                      <TabsContent value="all" className="mt-4"><AlertList alerts={alerts} onOpen={setSelectedAlert} empty={query ? "No alerts match your search." : "No sample alerts for this area."} /></TabsContent>
-                      <TabsContent value="source" className="mt-4"><AlertList alerts={sourceAlerts} onOpen={setSelectedAlert} empty={query ? "No source alerts match your search." : "No source replay items for this area."} /></TabsContent>
-                      <TabsContent value="community" className="mt-4"><AlertList alerts={communityAlerts} onOpen={setSelectedAlert} empty={query ? "No local reports match your search." : "No local sample reports for this area."} /></TabsContent>
+                      <TabsContent value="all" className="mt-4"><AlertList alerts={alerts} onOpen={setSelectedAlert} empty={query ? "No alerts match your search." : feed ? "No active alerts within 25 km." : "Loading nearby alerts…"} /></TabsContent>
+                      <TabsContent value="source" className="mt-4"><AlertList alerts={sourceAlerts} onOpen={setSelectedAlert} empty={query ? "No source alerts match your search." : "No active official alerts within 25 km."} /></TabsContent>
+                      <TabsContent value="community" className="mt-4"><AlertList alerts={communityAlerts} onOpen={setSelectedAlert} empty={query ? "No local reports match your search." : "No verified community reports within 25 km."} /></TabsContent>
                     </Tabs>
                   </CardContent>
                 </Card>
@@ -451,7 +531,7 @@ export function Dashboard() {
             </div>
 
             <footer className="mt-8 flex flex-col gap-2 border-t border-border pt-5 text-xs leading-5 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-              <span>SafeSOS demo · All incidents, measurements, and facilities on this page are simulated.</span>
+              <span>SafeSOS · Weather and air quality from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-primary">Open-Meteo</a>. Local alerts and resources come from the SafeSOS API.</span>
               <a href="tel:112" className="inline-flex w-fit items-center gap-1.5 font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 <PhoneCall aria-hidden="true" className="size-3.5" />
                 Call 112 for emergency assistance
