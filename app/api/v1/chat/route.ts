@@ -1,2 +1,78 @@
-import {NextResponse} from "next/server";import {z} from "zod";import {database} from "../../../../lib/db";import {errorResponse} from "../../../../lib/errors";const schema=z.object({question:z.string().trim().min(3).max(1000),hazard:z.string().max(64).optional(),language:z.string().max(35).default("en-IN")}).strict();export const runtime="nodejs";
-export async function POST(req:Request){const x=schema.safeParse(await req.json().catch(()=>null));if(!x.success)return errorResponse(400,"INVALID_QUESTION","Question data is invalid.");try{const terms=x.data.question.split(/[^\p{L}\p{N}]+/u).filter(t=>t.length>2).slice(0,8);const r=await database().query(`SELECT id,title,body_md,source_name,source_url,reviewed_at FROM guidance_articles WHERE status='approved' AND ($1::text IS NULL OR hazard_type=$1) AND (language=$2 OR language='en-IN') AND ($3::text[] IS NULL OR to_tsvector('simple',title||' '||body_md) @@ plainto_tsquery('simple',array_to_string($3,' '))) ORDER BY reviewed_at DESC NULLS LAST LIMIT 5`,[x.data.hazard??null,x.data.language,terms.length?terms:null]);return NextResponse.json({data:{answer:r.rows.length?"Here is approved guidance that may help. Check the source and review date below.":"I could not find approved guidance for that question. For immediate danger, contact emergency services at 112.",sources:r.rows,grounded:r.rows.length>0}},{headers:{"Cache-Control":"no-store"}});}catch{return errorResponse(503,"SERVICE_UNAVAILABLE","Guidance search unavailable.");}}
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { GroundedChatAgent, OpenAIResponsesGroundedModel, SafeSOSApiEvidenceRetriever } from "../../../../packages/agent/src/index.js";
+import { database } from "../../../../lib/db";
+import { errorResponse } from "../../../../lib/errors";
+
+const schema = z.object({
+  question: z.string().trim().min(3).max(1000),
+  hazard: z.string().max(64).optional(),
+  language: z.string().max(35).default("en-IN"),
+}).strict();
+
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return errorResponse(400, "INVALID_QUESTION", "Question data is invalid.");
+  const { question, hazard, language } = parsed.data;
+
+  const apiKey = process.env.OPENAI_API_KEY;
+  const modelName = process.env.OPENAI_MODEL;
+  const appUrl = process.env.BETTER_AUTH_URL;
+  const maxReviewAgeDays = Number(process.env.GUIDANCE_MAX_REVIEW_AGE_DAYS);
+  if (apiKey && modelName && appUrl && Number.isFinite(maxReviewAgeDays) && maxReviewAgeDays > 0) {
+    try {
+      const agent = new GroundedChatAgent(
+        new SafeSOSApiEvidenceRetriever(appUrl, maxReviewAgeDays * 24 * 60 * 60 * 1_000),
+        new OpenAIResponsesGroundedModel(apiKey, modelName),
+      );
+      const result = await agent.ask({
+        question: hazard ? `${question} ${hazard.replaceAll("_", " ")}` : question,
+        locale: language,
+      });
+      return NextResponse.json({ data: {
+        answer: result.text,
+        grounded: result.state === "grounded",
+        mode: "agent",
+        sources: result.citations.map((citation) => ({
+          id: citation.evidenceId,
+          title: citation.title,
+          body_md: "",
+          source_name: citation.sourceName,
+          source_url: citation.sourceUrl,
+          reviewed_at: citation.issuedAt,
+        })),
+        note: result.note,
+      } }, { headers: { "Cache-Control": "no-store" } });
+    } catch {
+      // Keep approved-text search available if the model provider is unavailable.
+    }
+  }
+
+  try {
+    const terms = question.split(/[^\p{L}\p{N}]+/u).filter((term) => term.length > 2).slice(0, 8);
+    const result = await database().query(
+      `SELECT id,title,body_md,source_name,source_url,reviewed_at
+       FROM guidance_articles
+       WHERE status='approved'
+         AND ($1::text IS NULL OR hazard_type=$1)
+         AND (language=$2 OR language='en-IN')
+         AND ($3::text[] IS NULL OR to_tsvector('simple',title||' '||body_md) @@ plainto_tsquery('simple',array_to_string($3,' ')))
+       ORDER BY reviewed_at DESC NULLS LAST
+       LIMIT 5`,
+      [hazard ?? null, language, terms.length ? terms : null],
+    );
+    return NextResponse.json({ data: {
+      answer: result.rows.length
+        ? "Here are approved guidance matches. Check the linked source and review date below."
+        : "I could not find approved guidance for that question. For immediate danger, contact emergency services at 112.",
+      sources: result.rows,
+      grounded: result.rows.length > 0,
+      mode: "retrieval",
+      note: apiKey ? "The model provider was unavailable; showing approved guidance matches." : "The model provider is not configured; showing approved guidance matches.",
+    } }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return errorResponse(503, "SERVICE_UNAVAILABLE", "Guidance search unavailable.");
+  }
+}

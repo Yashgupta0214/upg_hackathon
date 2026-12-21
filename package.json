@@ -11,7 +11,7 @@
     "worker:once": "node --env-file-if-exists=.env.local apps/worker/index.mjs --once",
     "worker:demo-delivery": "node --env-file-if-exists=.env.local apps/worker/demo-delivery.mjs",
     "test:worker": "node --test apps/worker/worker.test.mjs",
-    "build": "next build --webpack",
+    "build": "next build --webpack && node scripts/copy-standalone-assets.mjs",
     "start": "node .next/standalone/server.js",
     "db:migrate": "node scripts/migrate.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
@@ -19,14 +19,23 @@
     "admin:role": "node scripts/set-role.mjs"
   },
   "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.94.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "shadcn": "^4.24.1",
     "pg": "8.23.1",
+    "tailwindcss": "4.3.3",
+    "tw-animate-css": "^1.5.0",
     "zod": "4.6.7",
     "better-auth": "1.7.31"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "4.3.3",
     "typescript": "7.1.2",
     "@types/node": "24.10.1",
     "@types/react": "19.3.4",

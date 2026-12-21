@@ -1,0 +1,448 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  Activity,
+  ArrowUpRight,
+  Bell,
+  Building2,
+  ChevronRight,
+  ClipboardList,
+  Map,
+  MapPin,
+  MessageSquareWarning,
+  PhoneCall,
+  Search,
+  ShieldCheck,
+  Sun,
+  Wind,
+} from "lucide-react";
+import { AlertCard } from "@/components/alert-card";
+import { AlertDetailSheet } from "@/components/alert-detail-sheet";
+import { DailyBriefingCard } from "@/components/daily-briefing-card";
+import { MonitoringChart } from "@/components/monitoring-chart";
+import { OfflineStatus } from "@/components/offline-status";
+import { ReportSheet } from "@/components/report-sheet";
+import { ResourceReadinessCard } from "@/components/resource-readiness-card";
+import { ResourceRow } from "@/components/resource-row";
+import { DemoNotice, SectionHeading, TrustBadge } from "@/components/safe-ui";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { demoAreas, type AreaKey, type DemoAlert } from "@/lib/demo-data";
+import { translations, type Language } from "@/lib/translations";
+import { getLanguageServerSnapshot, getLanguageSnapshot, saveLanguage, subscribeToLanguage } from "@/lib/language-store";
+
+const navigation = [
+  { href: "#overview", key: "overview", icon: Activity },
+  { href: "#alerts", key: "alertsReports", icon: Bell },
+  { href: "#map", key: "areaView", icon: Map },
+  { href: "#resources", key: "localResources", icon: Building2 },
+] as const;
+
+type Copy = (typeof translations)[Language];
+
+const metricIcons = {
+  air: Wind,
+  heat: Sun,
+  reports: MessageSquareWarning,
+};
+
+function NavigationLinks({
+  mobile = false,
+  activeHref,
+  onNavigate,
+  copy,
+}: {
+  mobile?: boolean;
+  activeHref: string;
+  onNavigate: (href: string) => void;
+  copy: Copy;
+}) {
+  return (
+    <nav aria-label="Primary navigation" className={mobile ? "grid grid-cols-4 gap-1" : "space-y-1"}>
+      {navigation.map(({ href, key, icon: Icon }) => (
+        <a
+          key={href}
+          href={href}
+          aria-current={activeHref === href ? "page" : undefined}
+          onClick={() => onNavigate(href)}
+          className={
+            mobile
+              ? `flex min-w-0 flex-col items-center gap-1 rounded-xl px-1 py-2 text-[0.68rem] font-semibold leading-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${activeHref === href ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`
+              : `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring ${activeHref === href ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"}`
+          }
+        >
+          <Icon aria-hidden="true" className={mobile ? "size-4" : "size-4 shrink-0"} />
+          <span className={mobile ? "truncate" : ""}>{copy[key]}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function AlertList({ alerts, empty, onOpen }: { alerts: DemoAlert[]; empty: string; onOpen: (alert: DemoAlert) => void }) {
+  if (alerts.length === 0) {
+    return <p className="rounded-lg border border-dashed px-4 py-6 text-sm text-muted-foreground">{empty}</p>;
+  }
+
+  return (
+    <div className="space-y-3">
+      {alerts.map((alert) => <AlertCard key={alert.id} alert={alert} onOpen={onOpen} />)}
+    </div>
+  );
+}
+
+function DashboardSearch({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
+  return (
+    <div className="relative">
+      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        aria-label={placeholder}
+        className="h-11 rounded-xl border-border bg-muted/60 pl-9 text-sm"
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        type="search"
+        value={value}
+      />
+    </div>
+  );
+}
+
+export function Dashboard() {
+  const [areaKey, setAreaKey] = useState<AreaKey>("delhi");
+  const [reportOpen, setReportOpen] = useState(false);
+  const [selectedAlert, setSelectedAlert] = useState<DemoAlert | null>(null);
+  const [activeHref, setActiveHref] = useState("#overview");
+  const [searchQuery, setSearchQuery] = useState("");
+  const language = useSyncExternalStore(subscribeToLanguage, getLanguageSnapshot, getLanguageServerSnapshot);
+  const copy = translations[language];
+
+  useEffect(() => {
+    document.documentElement.lang = language === "en" ? "en-IN" : language === "hi" ? "hi-IN" : "mr-IN";
+  }, [language]);
+
+  function changeLanguage(value: string) {
+    if (value !== "en" && value !== "hi" && value !== "mr") return;
+    saveLanguage(value);
+  }
+
+  const area = demoAreas[areaKey];
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const matchesQuery = (...values: string[]) => !query || values.some((value) => value.toLocaleLowerCase().includes(query));
+  const alerts = area.alerts.filter((alert) => matchesQuery(alert.title, alert.detail, alert.area, alert.source, alert.label));
+  const resources = area.resources.filter((resource) => matchesQuery(resource.name, resource.area, resource.availability));
+  const sourceAlerts = alerts.filter((alert) => alert.category === "source");
+  const communityAlerts = alerts.filter((alert) => alert.category === "community");
+
+  return (
+    <div className="min-h-svh w-full bg-background">
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-md bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to main content
+      </a>
+      <div className="flex min-h-svh w-full bg-background">
+        <aside className="sticky top-0 hidden h-svh w-[268px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 text-sidebar-foreground xl:flex">
+          <a href="#overview" className="flex items-center gap-3 rounded-lg px-2 py-1 focus-visible:outline-2 focus-visible:outline-sidebar-ring">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
+              <ShieldCheck aria-hidden="true" className="size-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-lg font-semibold tracking-[-0.03em]">SafeSOS</span>
+              <span className="block text-xs text-sidebar-foreground/65">Local safety, clearly</span>
+            </span>
+          </a>
+
+          <div className="mt-8 px-1">
+            <DashboardSearch value={searchQuery} onChange={setSearchQuery} placeholder={copy.search} />
+          </div>
+
+          <div className="mt-8 px-3 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+            {copy.safetyDesk}
+          </div>
+          <div className="mt-2">
+            <NavigationLinks activeHref={activeHref} onNavigate={setActiveHref} copy={copy} />
+          </div>
+
+          <div className="mt-8 px-3 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">{copy.operations}</div>
+          <nav aria-label={copy.operations} className="mt-2 space-y-1">
+            <Link href="/reports" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ClipboardList aria-hidden="true" className="size-4" />{copy.residentReports}</Link>
+            <Link href="/verifier" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ShieldCheck aria-hidden="true" className="size-4" />{copy.verifierTasks}</Link>
+            <Link href="/admin" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><Activity aria-hidden="true" className="size-4" />{copy.reviewQueue}</Link>
+          </nav>
+
+          <div className="mt-auto pt-8">
+            <div className="rounded-2xl border border-border bg-secondary/60 p-4">
+              <p className="text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                {copy.urgentHelp}
+              </p>
+              <a
+                href="tel:112"
+                className="mt-3 flex items-center gap-2 text-sm font-semibold text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <PhoneCall aria-hidden="true" className="size-4" />
+                {copy.call112}
+                <ArrowUpRight aria-hidden="true" className="ml-auto size-3.5" />
+              </a>
+              <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                {copy.noDispatch}
+              </p>
+            </div>
+            <div className="mt-5 flex items-center gap-2 px-2 text-xs text-muted-foreground">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-400" />
+              {copy.prototype}
+            </div>
+          </div>
+        </aside>
+
+        <div className="min-w-0 flex-1 bg-background">
+          <header className="border-b border-border bg-card px-4 py-4 sm:px-7 2xl:px-10">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground lg:hidden">
+                  <ShieldCheck aria-hidden="true" className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                    SafeSOS / {copy.safetyDesk}
+                  </p>
+                  <h1 className="mt-0.5 truncate text-xl font-semibold tracking-[-0.03em] sm:text-2xl">
+                    {area.label} safety overview
+                  </h1>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 sm:gap-3">
+                <Select
+                  value={areaKey}
+                  onValueChange={(value) => {
+                    if (value === "delhi" || value === "north-maharashtra") setAreaKey(value);
+                  }}
+                >
+                  <SelectTrigger aria-label="Choose a demonstration location" className="h-10 min-w-36 bg-background sm:min-w-48">
+                    <MapPin aria-hidden="true" className="size-4 text-primary" />
+                    <SelectValue placeholder="Choose area" />
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    <SelectGroup>
+                      <SelectLabel>Sample locations</SelectLabel>
+                      <SelectItem value="delhi">South Delhi</SelectItem>
+                      <SelectItem value="north-maharashtra">North Maharashtra</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <Select value={language} onValueChange={(value) => { if (value) changeLanguage(value); }}>
+                  <SelectTrigger aria-label={copy.language} className="h-10 w-24 bg-background">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    <SelectItem value="en">English</SelectItem>
+                    <SelectItem value="hi">हिन्दी</SelectItem>
+                    <SelectItem value="mr">मराठी</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button onClick={() => setReportOpen(true)} className="h-10 gap-2 px-3 sm:px-4">
+                  <ClipboardList aria-hidden="true" className="size-4" />
+                  <span>{copy.reportCondition}</span>
+                </Button>
+              </div>
+            </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <OfflineStatus language={language} />
+              </div>
+            <div className="mt-4 xl:hidden">
+              <NavigationLinks mobile activeHref={activeHref} onNavigate={setActiveHref} copy={copy} />
+            </div>
+            <div className="mt-4 xl:hidden">
+              <DashboardSearch value={searchQuery} onChange={setSearchQuery} placeholder={copy.search} />
+            </div>
+            <nav aria-label={copy.operations} className="mt-3 grid grid-cols-3 gap-1 xl:hidden">
+              <Link href="/reports" className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{copy.residentReports}</Link>
+              <Link href="/verifier" className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{copy.verifierTasks}</Link>
+              <Link href="/admin" className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{copy.reviewQueue}</Link>
+            </nav>
+          </header>
+
+          <DemoNotice label={copy.prototypeData} message={copy.demoMessage} />
+
+          <main id="main-content" className="w-full px-4 pb-10 pt-5 sm:px-7 sm:pt-7 2xl:px-10">
+            <section id="overview" aria-labelledby="overview-title">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium text-primary">{area.region} · {copy.selectedArea}</p>
+                  <h2 id="overview-title" className="mt-1 text-xl font-semibold tracking-[-0.035em] text-foreground sm:text-2xl">{copy.areaConditions}</h2>
+                  <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{area.introduction}</p>
+                </div>
+                <Badge variant="outline" className="border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">{copy.demoStatus}</Badge>
+              </div>
+
+              <dl className="mt-5 grid overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-3">
+                {area.metrics.map((metric, index) => {
+                  const Icon = metricIcons[metric.kind];
+                  return (
+                    <div key={metric.label} className={`flex items-center gap-3 px-4 py-4 sm:px-5 ${index > 0 ? "border-t sm:border-l sm:border-t-0" : ""}`}>
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><Icon aria-hidden="true" className="size-4" /></span>
+                      <div className="min-w-0">
+                        <dt className="text-xs font-medium text-muted-foreground">{metric.label}</dt>
+                        <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-xl font-semibold tracking-[-0.03em] text-foreground">{metric.value}</span>
+                          <span className="text-xs text-muted-foreground">{metric.note}</span>
+                        </dd>
+                      </div>
+                    </div>
+                  );
+                })}
+              </dl>
+            </section>
+
+            <DailyBriefingCard area={area} title={copy.dailyBriefing} note={copy.dailyBriefingNote} />
+
+            <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,0.75fr)]">
+              <MonitoringChart areaLabel={area.label} values={area.monitoringTrend} language={language} />
+              <ResourceReadinessCard resources={area.resources} language={language} />
+            </div>
+
+            <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(380px,0.9fr)]">
+              <section id="alerts" aria-labelledby="alerts-title">
+                <Card className="h-full rounded-2xl border border-border bg-card py-0 shadow-none">
+                  <CardContent className="px-5 py-5 sm:px-6">
+                    <SectionHeading
+                      id="alerts-title"
+                      title={copy.alertsReports}
+                      description={copy.alertsDescription}
+                      action={<span className="text-xs font-medium text-muted-foreground">{alerts.length} sample items</span>}
+                    />
+                    <Tabs defaultValue="all" className="w-full">
+                      <TabsList variant="line" className="w-full justify-start gap-1 border-b border-border">
+                        <TabsTrigger value="all" className="flex-none px-3">{copy.all} <span className="ml-1 text-xs text-muted-foreground">{alerts.length}</span></TabsTrigger>
+                        <TabsTrigger value="source" className="flex-none px-3">{copy.sourceReplay} <span className="ml-1 text-xs text-muted-foreground">{sourceAlerts.length}</span></TabsTrigger>
+                        <TabsTrigger value="community" className="flex-none px-3">{copy.localReports} <span className="ml-1 text-xs text-muted-foreground">{communityAlerts.length}</span></TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="all" className="mt-4"><AlertList alerts={alerts} onOpen={setSelectedAlert} empty={query ? "No alerts match your search." : "No sample alerts for this area."} /></TabsContent>
+                      <TabsContent value="source" className="mt-4"><AlertList alerts={sourceAlerts} onOpen={setSelectedAlert} empty={query ? "No source alerts match your search." : "No source replay items for this area."} /></TabsContent>
+                      <TabsContent value="community" className="mt-4"><AlertList alerts={communityAlerts} onOpen={setSelectedAlert} empty={query ? "No local reports match your search." : "No local sample reports for this area."} /></TabsContent>
+                    </Tabs>
+                  </CardContent>
+                </Card>
+              </section>
+
+              <section id="resources" aria-labelledby="resources-title">
+                <Card className="h-full rounded-2xl border border-border bg-card py-0 shadow-none">
+                  <CardContent className="px-5 py-5 sm:px-6">
+                    <SectionHeading id="resources-title" title={copy.nearbyResources} description={copy.resourcesDescription} />
+                    <ul className="m-0 list-none p-0">
+                      {resources.length ? resources.map((resource) => <ResourceRow key={resource.id} resource={resource} />) : (
+                        <li className="py-6 text-sm text-muted-foreground">No resources match your search.</li>
+                      )}
+                    </ul>
+                  </CardContent>
+                </Card>
+              </section>
+            </div>
+
+            <div className="mt-5 grid gap-5 xl:grid-cols-2">
+              <section id="map" aria-labelledby="area-view-title">
+                <Card className="h-full rounded-2xl border border-border bg-card py-0 shadow-none">
+                  <CardContent className="px-5 py-5 sm:px-6">
+                    <SectionHeading id="area-view-title" title={copy.areaView} description={copy.mapDescription} />
+                    <Tabs defaultValue="map" className="w-full">
+                      <TabsList aria-label="Choose map or list view" className="mb-3">
+                        <TabsTrigger value="map">{copy.mapView}</TabsTrigger>
+                        <TabsTrigger value="list">{copy.listView}</TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="map">
+                        <figure className="overflow-hidden rounded-xl border border-border bg-card">
+                          <div className="relative aspect-[16/8] overflow-hidden bg-secondary">
+                            <Image
+                              src="/safesos-neighborhood.png"
+                              alt="Illustrative neighborhood scene with a marked route, park, and water point; not a live map."
+                              fill
+                              sizes="(max-width: 1280px) 100vw, 40vw"
+                              className="object-cover"
+                            />
+                            <div className="absolute left-3 top-3"><TrustBadge status="demo" label="Illustration · not live" /></div>
+                          </div>
+                          <figcaption className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-muted-foreground">
+                            <span>Neighborhood overview · artwork by SafeSOS</span>
+                            <span>Markers are illustrative</span>
+                          </figcaption>
+                        </figure>
+                      </TabsContent>
+                      <TabsContent value="list">
+                        <ul className="m-0 list-none divide-y divide-border rounded-xl border border-border px-4">
+                          {alerts.map((alert) => (
+                            <li key={alert.id} className="py-3">
+                              <button type="button" className="text-left text-sm font-semibold hover:text-primary" onClick={() => setSelectedAlert(alert)}>{alert.title}</button>
+                              <div className="mt-1 text-xs text-muted-foreground">{alert.area} · {alert.source}</div>
+                            </li>
+                          ))}
+                          {resources.map((resource) => (
+                            <li key={resource.id} className="py-3">
+                              <div className="text-sm font-semibold">{resource.name}</div>
+                              <div className="mt-1 text-xs text-muted-foreground">{resource.area} · {resource.availability} · checked {resource.lastChecked}</div>
+                            </li>
+                          ))}
+                          {alerts.length + resources.length === 0 ? <li className="py-5 text-sm text-muted-foreground">No sample information is available for this search.</li> : null}
+                        </ul>
+                      </TabsContent>
+                    </Tabs>
+                  </CardContent>
+                </Card>
+              </section>
+
+              <section aria-labelledby="follow-up-title">
+                <Card className="h-full rounded-2xl border border-border bg-card py-0 shadow-none">
+                  <CardContent className="px-5 py-5 sm:px-6">
+                    <SectionHeading
+                      id="follow-up-title"
+                      title={copy.suggestedFollowUp}
+                      description={copy.followUpDescription}
+                    />
+                    <div className="flex gap-3 rounded-xl border border-border bg-background p-4">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><ClipboardList aria-hidden="true" className="size-4" /></span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <h3 className="text-sm font-semibold">{area.followUp.title}</h3>
+                          <TrustBadge status="demo" label="Suggestion · demo" />
+                        </div>
+                        <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{area.followUp.detail}</p>
+                        <p className="mt-2 text-xs font-medium text-muted-foreground">{area.followUp.owner}</p>
+                      </div>
+                    </div>
+                    <a href="#resources" className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-4`}>
+                      {copy.reviewResources} <ChevronRight aria-hidden="true" className="size-4" />
+                    </a>
+                  </CardContent>
+                </Card>
+              </section>
+            </div>
+
+            <footer className="mt-8 flex flex-col gap-2 border-t border-border pt-5 text-xs leading-5 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+              <span>SafeSOS demo · All incidents, measurements, and facilities on this page are simulated.</span>
+              <a href="tel:112" className="inline-flex w-fit items-center gap-1.5 font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <PhoneCall aria-hidden="true" className="size-3.5" />
+                Call 112 for emergency assistance
+              </a>
+            </footer>
+          </main>
+        </div>
+      </div>
+      <ReportSheet open={reportOpen} onOpenChange={setReportOpen} areaLabel={area.label} language={language} />
+      <AlertDetailSheet alert={selectedAlert} onOpenChange={(open) => { if (!open) setSelectedAlert(null); }} />
+    </div>
+  );
+}

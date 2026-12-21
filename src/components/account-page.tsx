@@ -1,0 +1,93 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Bell, LogOut, Save, UserRound } from "lucide-react";
+import { apiData, type Profile } from "@/lib/api-client";
+import { saveLanguage } from "@/lib/language-store";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { buttonVariants } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+type Preferences = {
+  preferred_language: string;
+  web_push_enabled: boolean;
+  sms_enabled: boolean;
+  hazard_types: string[];
+  quiet_hours_start: string | null;
+  quiet_hours_end: string | null;
+};
+type Notification = { id: string; title: string; body: string; channel: string; status: string; created_at: string; delivered_at?: string | null };
+const defaults: Preferences = { preferred_language: "en-IN", web_push_enabled: false, sms_enabled: false, hazard_types: ["heatwave", "flood", "air_quality", "fire", "water_shortage", "traffic", "public_safety"], quiet_hours_start: null, quiet_hours_end: null };
+
+export function AccountPage() {
+  const router = useRouter();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [preferences, setPreferences] = useState(defaults);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([
+      apiData<Profile>("/api/v1/me"),
+      apiData<Partial<Preferences>>("/api/v1/preferences"),
+      apiData<Notification[]>("/api/v1/notifications"),
+    ]).then(([user, prefs, notices]) => {
+      if (!mounted) return;
+      setProfile(user);
+      setPreferences({ ...defaults, ...prefs, hazard_types: prefs.hazard_types ?? defaults.hazard_types });
+      setNotifications(notices);
+    }).catch((cause: unknown) => {
+      if (mounted) setError(cause instanceof Error ? cause.message : "Account could not be loaded.");
+    }).finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, []);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setError(""); setSaved(false);
+    try {
+      await apiData("/api/v1/preferences", { method: "POST", body: JSON.stringify(preferences) });
+      const language = preferences.preferred_language.startsWith("hi") ? "hi" : preferences.preferred_language.startsWith("mr") ? "mr" : "en";
+      saveLanguage(language);
+      setSaved(true);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Preferences could not be saved."); }
+    finally { setBusy(false); }
+  }
+
+  async function signOut() {
+    await fetch("/api/auth/sign-out", { method: "POST", credentials: "same-origin" });
+    router.replace("/"); router.refresh();
+  }
+
+  if (loading) return <main className="mx-auto max-w-4xl px-4 py-10 text-sm text-muted-foreground">Loading account…</main>;
+  if (!profile) return <main className="mx-auto min-h-svh max-w-4xl px-4 py-8 sm:px-7"><Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="size-4" />Dashboard</Link><Card className="mt-6 rounded-2xl"><CardContent className="p-6"><h1 className="text-2xl font-semibold">Sign in to view your account</h1><p className="mt-2 text-sm text-muted-foreground">{error || "Account preferences and notifications are available after sign-in."}</p><Link href="/sign-in" className={`${buttonVariants()} mt-5 min-h-11`}>Sign in</Link></CardContent></Card></main>;
+
+  return (
+    <main className="mx-auto min-h-svh max-w-5xl px-4 py-6 pb-24 sm:px-7 sm:py-10">
+      <div className="flex flex-wrap items-start justify-between gap-4"><div><Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="size-4" />Dashboard</Link><p className="mt-4 text-xs font-semibold uppercase tracking-[0.12em] text-primary">SafeSOS · account</p><h1 className="mt-1 text-3xl font-semibold tracking-[-0.04em]">Your settings</h1></div><Button variant="outline" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button></div>
+      <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
+        <Card className="h-fit rounded-2xl border-border shadow-none"><CardContent className="p-5 sm:p-6"><div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><UserRound className="size-5" /></span><div><h2 className="font-semibold">Profile</h2><p className="text-sm text-muted-foreground">Signed-in identity</p></div></div><dl className="mt-5 space-y-4"><div><dt className="text-xs text-muted-foreground">Name</dt><dd className="mt-1 text-sm font-medium">{profile.display_name}</dd></div><div><dt className="text-xs text-muted-foreground">Access role</dt><dd className="mt-1"><Badge variant="outline" className="capitalize">{profile.role}</Badge></dd></div><div><dt className="text-xs text-muted-foreground">Account ID</dt><dd className="mt-1 break-all font-mono text-xs">{profile.id}</dd></div></dl></CardContent></Card>
+
+        <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-5 sm:p-6"><h2 className="font-semibold">Notification preferences</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">These settings are stored on your account. Delivery channels still need a configured notification provider.</p><form onSubmit={save} className="mt-5 space-y-5">
+          <div className="space-y-2"><Label htmlFor="language">Language</Label><Select value={preferences.preferred_language} onValueChange={(value) => { if (value) setPreferences((current) => ({ ...current, preferred_language: value })); }}><SelectTrigger id="language" className="min-h-11 w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="en-IN">English</SelectItem><SelectItem value="hi-IN">हिन्दी</SelectItem><SelectItem value="mr-IN">मराठी</SelectItem></SelectContent></Select></div>
+          <fieldset className="space-y-2"><legend className="text-sm font-medium">Hazards you want to follow</legend><div className="grid gap-2 sm:grid-cols-2">{[["heatwave", "Heat"], ["flood", "Flooding"], ["air_quality", "Air quality"], ["fire", "Fire"], ["water_shortage", "Water supply"], ["traffic", "Traffic"], ["public_safety", "Public safety"]].map(([value, label]) => <label key={value} className="flex min-h-11 items-center gap-3 rounded-xl border border-border px-3 text-sm"><input type="checkbox" checked={preferences.hazard_types.includes(value)} onChange={(event) => setPreferences((current) => ({ ...current, hazard_types: event.target.checked ? [...current.hazard_types, value] : current.hazard_types.filter((item) => item !== value) }))} className="size-4 accent-[var(--primary)]" />{label}</label>)}</div></fieldset>
+          <div className="grid gap-3 sm:grid-cols-2"><label className="flex min-h-12 items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={preferences.web_push_enabled} onChange={(event) => setPreferences((current) => ({ ...current, web_push_enabled: event.target.checked }))} /><span>Web push preference<small className="mt-1 block text-xs leading-5 text-muted-foreground">Provider setup is not connected yet.</small></span></label><label className="flex min-h-12 items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={preferences.sms_enabled} onChange={(event) => setPreferences((current) => ({ ...current, sms_enabled: event.target.checked }))} /><span>SMS preference<small className="mt-1 block text-xs leading-5 text-muted-foreground">No SMS is sent by this demo.</small></span></label></div>
+          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="quiet-start">Quiet hours start</Label><Input id="quiet-start" type="time" value={preferences.quiet_hours_start ?? ""} onChange={(event) => setPreferences((current) => ({ ...current, quiet_hours_start: event.target.value || null }))} /></div><div className="space-y-2"><Label htmlFor="quiet-end">Quiet hours end</Label><Input id="quiet-end" type="time" value={preferences.quiet_hours_end ?? ""} onChange={(event) => setPreferences((current) => ({ ...current, quiet_hours_end: event.target.value || null }))} /></div></div>
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}{saved ? <p role="status" className="text-sm text-emerald-800">Preferences saved to your account.</p> : null}<Button disabled={busy} className="min-h-11"><Save className="size-4" />{busy ? "Saving…" : "Save preferences"}</Button>
+        </form></CardContent></Card>
+
+        <Card className="rounded-2xl border-border shadow-none lg:col-span-2"><CardContent className="p-5 sm:p-6"><div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><Bell className="size-5" /></span><div><h2 className="font-semibold">Notification history</h2><p className="text-sm text-muted-foreground">Notices targeted to this account appear here.</p></div></div><div className="mt-4 divide-y divide-border">{notifications.map((notice) => <article key={notice.id} className="py-4 first:pt-0"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{notice.title}</h3><Badge variant="outline" className="capitalize">{notice.status.replaceAll("_", " ")}</Badge></div><p className="mt-1 text-sm leading-6 text-muted-foreground">{notice.body}</p><p className="mt-2 text-xs text-muted-foreground">{notice.channel.replaceAll("_", " ")} · {new Date(notice.created_at).toLocaleString("en-IN")}</p></article>)}{notifications.length === 0 ? <p className="py-4 text-sm text-muted-foreground">No notices have been delivered to this account yet.</p> : null}</div></CardContent></Card>
+      </div>
+    </main>
+  );
+}

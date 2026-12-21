@@ -14,6 +14,22 @@ const schema = z.object({
 }).strict();
 export const runtime = "nodejs";
 
+export async function GET(request: Request) {
+  const user = await actor(request.headers);
+  if (!user) return errorResponse(401, "UNAUTHORIZED", "Sign in first.");
+  if (!["coordinator", "admin", "authority"].includes(user.role)) return errorResponse(403, "FORBIDDEN", "Coordinator access required.");
+  try {
+    const result = await database().query(
+      `SELECT id,notice_type,language,title,body,status,is_test,expires_at,created_at,updated_at,approved_at,published_at,
+       COALESCE(cardinality(target_user_ids),0) AS target_count
+       FROM notices ORDER BY created_at DESC LIMIT 100`,
+    );
+    return NextResponse.json({ data: result.rows }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return errorResponse(503, "SERVICE_UNAVAILABLE", "Notice drafts are temporarily unavailable.");
+  }
+}
+
 export async function POST(request: Request) {
   const user = await actor(request.headers);
   if (!user) return errorResponse(401, "UNAUTHORIZED", "Sign in first.");

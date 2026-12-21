@@ -1,0 +1,169 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { Activity, ArrowLeft, Bell, Bot, ClipboardCheck, FileWarning, ShieldCheck } from "lucide-react";
+import { apiData, ApiError, formatDate, isOperator, isVerifier, type Profile } from "@/lib/api-client";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+
+type Mode = "admin" | "verifier";
+type Report = { id: string; category: string; description: string; report_status: string; submitted_at: string; observed_at?: string | null; hazard_type: string; incident_title: string; verification_state: string; latitude?: number | null; longitude?: number | null };
+type Task = { id: string; incident_id?: string | null; resource_id?: string | null; task_type: string; prompt: string; status: string; due_at?: string | null; assigned_to?: string | null; response?: { outcome?: string; observedAt?: string; note?: string } | null; submitted_at?: string | null };
+type Notice = { id: string; notice_type: string; language: string; title: string; body: string; status: string; is_test: boolean; expires_at?: string | null; created_at: string; target_count: number };
+type Verifier = { id: string; display_name: string; email: string };
+type Resident = { id: string; display_name: string; preferred_language: string };
+type SourceHealth = { id: string; name: string; source_type: string; enabled: boolean; health_status: string; last_attempt_at?: string | null; last_success_at?: string | null };
+type AuditEvent = { id: string; actor_type: string; action: string; entity_type: string; entity_id: string; reason?: string | null; created_at: string };
+
+export function OperationsDashboard({ mode }: { mode: Mode }) {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reports, setReports] = useState<Report[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [verifiers, setVerifiers] = useState<Verifier[]>([]);
+  const [residents, setResidents] = useState<Resident[]>([]);
+  const [sources, setSources] = useState<SourceHealth[]>([]);
+  const [audit, setAudit] = useState<AuditEvent[]>([]);
+  const [agentObjective, setAgentObjective] = useState("Review current approved safety evidence and suggest any human verification checks needed nearby.");
+  const [agentResult, setAgentResult] = useState<{ state: "completed" | "needs_human"; summary: string; actions: Array<{ kind: "verification_task" | "notice_draft"; id: string; status: string }> } | null>(null);
+  const [agentBusy, setAgentBusy] = useState(false);
+  const [section, setSection] = useState("reports");
+  const isAdmin = mode === "admin";
+
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      const user = await apiData<Profile>("/api/v1/me");
+      setProfile(user);
+      if (mode === "admin") {
+        if (!isOperator(user.role)) throw new ApiError("Coordinator or administrator access is required.", 403);
+        const [reportResult, taskResult, noticeResult, verifierResult, residentResult] = await Promise.allSettled([
+          apiData<Report[]>("/api/v1/admin/reports?limit=100"),
+          apiData<Task[]>("/api/v1/tasks?status=submitted"),
+          apiData<Notice[]>("/api/v1/admin/alerts/drafts"),
+          apiData<Verifier[]>("/api/v1/admin/verifiers"),
+          apiData<Resident[]>("/api/v1/admin/residents"),
+        ]);
+        if (reportResult.status === "fulfilled") setReports(reportResult.value); else throw reportResult.reason;
+        if (taskResult.status === "fulfilled") setTasks(taskResult.value); else setError("Task review queue could not be loaded.");
+        if (noticeResult.status === "fulfilled") setNotices(noticeResult.value); else setError("Notice workflow could not be loaded.");
+        if (verifierResult.status === "fulfilled") setVerifiers(verifierResult.value); else setError("Verifier list could not be loaded.");
+        if (residentResult.status === "fulfilled") setResidents(residentResult.value); else setError("Notice audience list could not be loaded.");
+        if (user.role === "admin" || user.role === "authority") {
+          const [sourceResult, auditResult] = await Promise.allSettled([
+            apiData<SourceHealth[]>("/api/v1/admin/source-health"),
+            apiData<AuditEvent[]>("/api/v1/admin/audit-events"),
+          ]);
+          if (sourceResult.status === "fulfilled") setSources(sourceResult.value); else setError("Source health is not available.");
+          if (auditResult.status === "fulfilled") setAudit(auditResult.value); else setError("Audit history is not available.");
+        }
+      } else {
+        if (!isVerifier(user.role)) throw new ApiError("Verifier access is required.", 403);
+        setTasks(await apiData<Task[]>("/api/v1/tasks"));
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "This workflow could not be loaded.");
+    } finally { setLoading(false); }
+  }, [mode]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function post(path: string, body?: unknown) {
+    setError("");
+    try {
+      await apiData(path, { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The action could not be saved."); }
+  }
+
+  async function runAgent(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAgentBusy(true);
+    setError("");
+    try {
+      setAgentResult(await apiData("/api/v1/admin/agent/run", {
+        method: "POST",
+        body: JSON.stringify({ objective: agentObjective, locale: profile?.preferred_language || "en-IN" }),
+      }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The workflow agent is unavailable.");
+    } finally {
+      setAgentBusy(false);
+    }
+  }
+
+  if (loading) return <main className="mx-auto max-w-5xl px-4 py-10 text-sm text-muted-foreground">Loading {isAdmin ? "review queues" : "assigned tasks"}…</main>;
+  if (!profile || (isAdmin ? !isOperator(profile.role) : !isVerifier(profile.role))) {
+    return <main className="mx-auto min-h-svh max-w-3xl px-4 py-8 sm:px-7"><Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="size-4" />Resident dashboard</Link><Card className="mt-6 rounded-2xl"><CardContent className="p-6"><h1 className="text-2xl font-semibold">{profile ? "This view is not available for your role" : "Sign in to continue"}</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{error || "Sign in with an account assigned to this workflow."} Role changes are enforced by the server.</p><Link href="/sign-in" className={`${buttonVariants()} mt-5 min-h-11`}>Sign in</Link></CardContent></Card></main>;
+  }
+
+  const sections = [{ id: "reports", label: "Reports", icon: FileWarning }, { id: "tasks", label: "Tasks", icon: ClipboardCheck }, { id: "notices", label: "Notices", icon: Bell }, { id: "agent", label: "Agent", icon: Bot }, ...(profile.role === "admin" || profile.role === "authority" ? [{ id: "system", label: "System", icon: Activity }] : [])];
+  return (
+    <div className="flex min-h-svh bg-background">
+      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r border-border bg-card px-4 py-6 lg:flex"><Link href="/" className="flex min-h-11 items-center gap-3 px-2"><span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground"><ShieldCheck className="size-5" /></span><span><b className="block text-sm">SafeSOS</b><small className="text-xs text-muted-foreground">{profile.role} workspace</small></span></Link><nav aria-label="Operations navigation" className="mt-7 space-y-1"><Link href="/" className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-muted-foreground hover:bg-muted"><ArrowLeft className="size-4" />Resident dashboard</Link><Link href="/verifier" aria-current={!isAdmin ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm ${!isAdmin ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><ShieldCheck className="size-4" />Verifier tasks</Link><Link href="/admin" aria-current={isAdmin ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm ${isAdmin ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><ClipboardCheck className="size-4" />Review desk</Link></nav><Link href="/account" className="mt-auto flex min-h-11 items-center rounded-xl border border-border px-3 text-sm text-muted-foreground hover:bg-muted">Account · {profile.display_name}</Link></aside>
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 border-b border-border bg-card/95 px-4 py-3 backdrop-blur sm:px-6"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">SafeSOS / {profile.role}</p><h1 className="mt-0.5 text-xl font-semibold tracking-tight sm:text-2xl">{isAdmin ? "Review desk" : "Verifier tasks"}</h1></div><div className="flex items-center gap-2"><Badge variant="outline" className="capitalize">{profile.role}</Badge><Link href="/account" className={`${buttonVariants({ variant: "outline" })} min-h-11`}>Account</Link></div></div></header>
+        <main className="mx-auto w-full max-w-[1500px] px-4 py-5 pb-24 sm:px-6 sm:py-7">
+          {error ? <p role="alert" className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p> : null}
+          {isAdmin && (profile.role === "admin" || profile.role === "authority") ? <Link href="/admin/source-health" className="mb-4 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">View detailed source health</Link> : null}
+          {isAdmin ? <>
+            <div className="grid gap-3 sm:grid-cols-3"><Metric label="Reports needing review" value={reports.filter((item) => ["submitted", "under_review"].includes(item.report_status)).length} note="Unverified community submissions" /><Metric label="Verifier results" value={tasks.length} note="Awaiting coordinator review" /><Metric label="Notices" value={notices.length} note="Tracked through approval and queue" /></div>
+            <nav aria-label="Review desk sections" className="mt-5 grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-4">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => setSection(id)} aria-current={section === id ? "page" : undefined} className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium ${section === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><Icon className="size-4" />{label}</button>)}</nav>
+            {section === "reports" ? <section className="mt-5"><h2 className="sr-only">Community reports</h2><div className="grid gap-4 xl:grid-cols-2">{reports.map((report) => <ReportReviewCard key={report.id} report={report} verifiers={verifiers} onDecision={(body) => post(`/api/v1/admin/reports/${report.id}/decision`, body)} />)}{reports.length === 0 ? <Empty title="No community reports" note="New submissions will appear here for human review." /> : null}</div></section> : null}
+            {section === "tasks" ? <section className="mt-5 grid gap-4 xl:grid-cols-2">{tasks.map((task) => <TaskReviewCard key={task.id} task={task} onReview={(body) => post(`/api/v1/admin/tasks/${task.id}/review`, body)} />)}{tasks.length === 0 ? <Empty title="No submitted verifier results" note="Assigned checks appear here after a verifier sends an observation." /> : null}</section> : null}
+            {section === "notices" ? <section className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"><NoticeComposer residents={residents} onCreate={(body) => post("/api/v1/admin/alerts/drafts", body)} /><div className="space-y-3"><div><h2 className="text-lg font-semibold">Notice workflow</h2><p className="mt-1 text-sm text-muted-foreground">A person must approve every local notice. Test notices cannot be delivered.</p></div>{notices.map((notice) => <NoticeCard key={notice.id} notice={notice} onAction={(action, reason) => post(`/api/v1/admin/alerts/${notice.id}/${action}`, action === "submit" ? undefined : { reason })} />)}{notices.length === 0 ? <Empty title="No notice drafts" note="Create a labelled draft to start the review workflow." /> : null}</div></section> : null}
+            {section === "agent" ? <section className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"><Card className="h-fit rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><h2 className="text-lg font-semibold">Workflow assistant</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">The server agent can propose a human verifier task from approved evidence. It cannot verify reports, approve notices, or send alerts. Notice drafts stay unavailable until trusted target-area geometry is configured.</p><form className="mt-4 space-y-3" onSubmit={runAgent}><div className="space-y-2"><Label htmlFor="agent-objective">What should the agent review?</Label><Textarea id="agent-objective" value={agentObjective} onChange={(event) => setAgentObjective(event.target.value)} minLength={8} maxLength={2000} required className="min-h-28" /></div><Button disabled={agentBusy || agentObjective.trim().length < 8} className="min-h-11 w-full sm:w-auto"><Bot className="size-4" />{agentBusy ? "Reviewing evidence…" : "Run workflow assistant"}</Button></form></CardContent></Card><Card className="rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><h2 className="font-semibold">Agent result</h2>{agentResult ? <><Badge variant="outline" className="mt-3 capitalize">{agentResult.state.replaceAll("_", " ")}</Badge><p className="mt-3 text-sm leading-6">{agentResult.summary}</p><div className="mt-4 divide-y divide-border">{agentResult.actions.map((action) => <div key={action.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span>{action.kind.replaceAll("_", " ")}</span><Badge variant="outline" className="capitalize">{action.status}</Badge><code className="w-full break-all text-xs text-muted-foreground">{action.id}</code></div>)}</div>{agentResult.actions.some((action) => action.kind === "verification_task") ? <Link href="/verifier" className={`${buttonVariants({ variant: "outline" })} mt-3 min-h-11`}>Open verifier task workspace</Link> : null}</> : <p className="mt-3 text-sm leading-6 text-muted-foreground">Run the assistant to see its summary and any human review actions here. OpenAI credentials and a current guidance review-age setting are required.</p>}</CardContent></Card></section> : null}
+            {section === "system" ? <section className="mt-5 grid gap-4 xl:grid-cols-2"><Card className="rounded-2xl shadow-none"><CardContent className="p-5"><h2 className="font-semibold">Source health</h2><div className="mt-3 divide-y divide-border">{sources.map((source) => <div key={source.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><div className="text-sm font-medium">{source.name}</div><div className="text-xs text-muted-foreground">{source.source_type} · last success {formatDate(source.last_success_at)}</div></div><Badge variant="outline" className="capitalize">{source.enabled ? source.health_status : "disabled"}</Badge></div>)}{sources.length === 0 ? <p className="py-3 text-sm text-muted-foreground">No configured source records.</p> : null}</div></CardContent></Card><Card className="rounded-2xl shadow-none"><CardContent className="p-5"><h2 className="font-semibold">Audit trail</h2><div className="mt-3 divide-y divide-border">{audit.slice(0, 30).map((event) => <div key={event.id} className="py-3"><div className="flex flex-wrap justify-between gap-2"><span className="text-sm font-medium">{event.action.replaceAll(".", " · ")}</span><span className="text-xs text-muted-foreground">{formatDate(event.created_at)}</span></div><p className="mt-1 text-xs text-muted-foreground">{event.actor_type} · {event.entity_type} · {event.entity_id}</p>{event.reason ? <p className="mt-1 text-sm">{event.reason}</p> : null}</div>)}{audit.length === 0 ? <p className="py-3 text-sm text-muted-foreground">No audit events yet.</p> : null}</div></CardContent></Card></section> : null}
+          </> : <section className="mt-4 grid gap-4 lg:grid-cols-2">{tasks.map((task) => <VerifierTaskCard key={task.id} task={task} currentUserId={profile.id} onAccept={() => post(`/api/v1/tasks/${task.id}/accept`, {})} onSubmit={(body) => post(`/api/v1/tasks/${task.id}/response`, body)} />)}{tasks.length === 0 ? <Empty title="No assigned tasks" note="A coordinator will assign a local verification check here." /> : null}</section>}
+        </main>
+        <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border bg-card/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden"><Link href="/" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ArrowLeft className="size-4" />Resident</Link><Link href="/verifier" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ShieldCheck className="size-4" />Verifier</Link><Link href="/admin" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ClipboardCheck className="size-4" />Review</Link></nav>
+      </div>
+    </div>
+  );
+}
+
+function Metric({ label, value, note }: { label: string; value: number; note: string }) { return <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><div className="text-xs font-medium text-muted-foreground">{label}</div><div className="mt-1 text-2xl font-semibold">{value}</div><div className="mt-1 text-xs text-muted-foreground">{note}</div></CardContent></Card>; }
+function Empty({ title, note }: { title: string; note: string }) { return <Card className="rounded-2xl border-dashed shadow-none"><CardContent className="p-5"><h3 className="text-sm font-semibold">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{note}</p></CardContent></Card>; }
+
+function ReportReviewCard({ report, verifiers, onDecision }: { report: Report; verifiers: Verifier[]; onDecision: (body: { decision: string; reason: string; assignee_id?: string }) => void }) {
+  const [reason, setReason] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [busy, setBusy] = useState(false);
+  function decide(decision: "verify" | "reject" | "assign") {
+    if (reason.trim().length < 3 || (decision === "assign" && !assignee)) return;
+    setBusy(true); onDecision({ decision, reason: reason.trim(), ...(decision === "assign" ? { assignee_id: assignee } : {}) }); setBusy(false);
+  }
+  return <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{report.hazard_type.replaceAll("_", " ")} · {report.report_status.replaceAll("_", " ")}</p><h3 className="mt-1 text-base font-semibold">{report.incident_title || "Community report"}</h3></div><Badge variant="outline">Unverified</Badge></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{report.description}</p><p className="mt-3 text-xs text-muted-foreground">Submitted {formatDate(report.submitted_at)} · observed {formatDate(report.observed_at)}{report.latitude != null && report.longitude != null ? ` · ${Number(report.latitude).toFixed(4)}, ${Number(report.longitude).toFixed(4)}` : ""}</p><div className="mt-4 space-y-2"><Label htmlFor={`reason-${report.id}`}>Review note</Label><Textarea id={`reason-${report.id}`} value={reason} onChange={(event) => setReason(event.target.value)} className="min-h-20" placeholder="Record why you verified, rejected, or assigned this report." /></div><div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">{verifiers.length ? <select aria-label="Assign verifier" value={assignee} onChange={(event) => setAssignee(event.target.value)} className="min-h-11 min-w-0 rounded-xl border border-input bg-background px-3 text-sm"><option value="">Assign verifier…</option>{verifiers.map((person) => <option key={person.id} value={person.id}>{person.display_name} · {person.email}</option>)}</select> : <span className="self-center text-xs text-muted-foreground">No verifier accounts assigned</span>}<Button variant="outline" className="min-h-11" disabled={busy || reason.trim().length < 3} onClick={() => decide("assign")}>Assign</Button><Button className="min-h-11" disabled={busy || reason.trim().length < 3} onClick={() => decide("verify")}>Verify</Button><Button variant="ghost" className="min-h-11" disabled={busy || reason.trim().length < 3} onClick={() => decide("reject")}>Reject</Button></div></CardContent></Card>;
+}
+
+function TaskReviewCard({ task, onReview }: { task: Task; onReview: (body: { decision: string; reason: string }) => void }) {
+  const [reason, setReason] = useState("");
+  const [decision, setDecision] = useState("confirmed");
+  return <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">Verification result</h3><Badge variant="outline">Submitted</Badge></div><p className="mt-3 text-sm font-medium">{task.prompt}</p><p className="mt-2 text-sm leading-6 text-muted-foreground">{task.response?.outcome || "No outcome text"}</p>{task.response?.note ? <p className="mt-2 text-sm text-muted-foreground">Verifier note: {task.response.note}</p> : null}<p className="mt-2 text-xs text-muted-foreground">Submitted {formatDate(task.submitted_at)}</p><div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor={`decision-${task.id}`}>Review decision</Label><select id={`decision-${task.id}`} value={decision} onChange={(event) => setDecision(event.target.value)} className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"><option value="confirmed">Confirmed</option><option value="not_confirmed">Not confirmed</option><option value="conflicting">Conflicting evidence</option><option value="unable_to_check">Unable to check</option></select></div><div className="space-y-2"><Label htmlFor={`task-reason-${task.id}`}>Reason</Label><Input id={`task-reason-${task.id}`} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required audit reason" /></div></div><Button className="mt-3 min-h-11" disabled={reason.trim().length < 3} onClick={() => onReview({ decision, reason: reason.trim() })}>Save human review</Button></CardContent></Card>;
+}
+
+function VerifierTaskCard({ task, currentUserId, onAccept, onSubmit }: { task: Task; currentUserId: string; onAccept: () => void; onSubmit: (body: { outcome: string; observed_at: string; note?: string }) => void }) {
+  const [outcome, setOutcome] = useState("available");
+  const [note, setNote] = useState("");
+  const [observedAt, setObservedAt] = useState(() => new Date().toISOString().slice(0, 16));
+  return <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs font-semibold uppercase tracking-wide text-primary">{task.task_type.replaceAll("_", " ")}</span><Badge variant="outline" className="capitalize">{task.status}</Badge></div><h2 className="mt-3 text-lg font-semibold">{task.prompt}</h2><p className="mt-2 text-xs text-muted-foreground">Due {formatDate(task.due_at)}</p>{task.status === "open" && task.assigned_to === currentUserId ? <Button className="mt-5 min-h-11 w-full sm:w-auto" onClick={onAccept}>Accept verification task</Button> : null}{task.status === "accepted" && task.assigned_to === currentUserId ? <form className="mt-5 space-y-4" onSubmit={(event) => { event.preventDefault(); onSubmit({ outcome, observed_at: new Date(observedAt).toISOString(), ...(note.trim() ? { note: note.trim() } : {}) }); }}><div className="space-y-2"><Label htmlFor={`outcome-${task.id}`}>What did you observe?</Label><select id={`outcome-${task.id}`} value={outcome} onChange={(event) => setOutcome(event.target.value)} className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"><option value="available">Available</option><option value="unavailable">Unavailable</option><option value="limited">Limited availability</option><option value="unable_to_verify">Unable to verify</option></select></div><div className="space-y-2"><Label htmlFor={`observed-${task.id}`}>Observed at</Label><Input id={`observed-${task.id}`} type="datetime-local" value={observedAt} onChange={(event) => setObservedAt(event.target.value)} required /></div><div className="space-y-2"><Label htmlFor={`note-${task.id}`}>Evidence note</Label><Textarea id={`note-${task.id}`} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Describe the check. Do not include private personal information." className="min-h-24" /></div><Button className="min-h-11 w-full sm:w-auto">Submit result for coordinator review</Button><p className="text-xs text-muted-foreground">Your observation is not published automatically. A coordinator reviews it first.</p></form> : null}{task.status === "submitted" ? <p className="mt-4 rounded-xl border border-border bg-muted/50 p-3 text-sm text-muted-foreground">Submitted for coordinator review. It does not change public information until reviewed.</p> : null}{task.status === "reviewed" ? <p className="mt-4 rounded-xl border border-border bg-muted/50 p-3 text-sm">Coordinator review is complete: {task.response?.outcome}</p> : null}</CardContent></Card>;
+}
+
+function NoticeComposer({ residents, onCreate }: { residents: Resident[]; onCreate: (body: unknown) => void }) {
+  const [audience, setAudience] = useState<string[]>([]);
+  const [isTest, setIsTest] = useState(true);
+  return <Card className="h-fit rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><h2 className="text-lg font-semibold">Create notice draft</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">A draft is not sent. Choose residents now so any later approved queue has a defined audience.</p><form className="mt-4 space-y-4" onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); onCreate({ notice_type: String(form.get("noticeType")), language: String(form.get("language")), title: String(form.get("title")), body: String(form.get("body")), is_test: isTest, target_user_ids: audience, source_summary: [] }); }}><div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="notice-type">Notice type</Label><Input id="notice-type" name="noticeType" defaultValue="community_update" maxLength={64} required /></div><div className="space-y-2"><Label htmlFor="notice-language">Language</Label><select id="notice-language" name="language" defaultValue="en-IN" className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"><option value="en-IN">English</option><option value="hi-IN">Hindi</option><option value="mr-IN">Marathi</option></select></div></div><div className="space-y-2"><Label htmlFor="notice-title">Title</Label><Input id="notice-title" name="title" minLength={3} maxLength={200} required /></div><div className="space-y-2"><Label htmlFor="notice-body">Message</Label><Textarea id="notice-body" name="body" minLength={5} maxLength={5000} className="min-h-28" required /></div><div className="space-y-2"><Label htmlFor="notice-audience">Resident audience ({audience.length} selected)</Label><select id="notice-audience" multiple size={Math.min(5, Math.max(3, residents.length))} value={audience} onChange={(event) => setAudience(Array.from(event.target.selectedOptions, (option) => option.value))} className="min-h-28 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm">{residents.map((person) => <option key={person.id} value={person.id}>{person.display_name} · {person.preferred_language}</option>)}</select>{residents.length === 0 ? <p className="text-xs text-muted-foreground">No resident accounts found. Create a resident account before targeting a notice.</p> : null}</div><label className="flex min-h-11 items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" checked={isTest} onChange={(event) => setIsTest(event.target.checked)} className="mt-0.5 size-4 accent-[var(--primary)]" /><span>Mark as test notice<small className="mt-1 block text-xs leading-5 text-muted-foreground">Test notices are blocked from the delivery queue.</small></span></label><Button className="min-h-11 w-full" disabled={!audience.length}>Save draft for review</Button></form></CardContent></Card>;
+}
+
+function NoticeCard({ notice, onAction }: { notice: Notice; onAction: (action: string, reason?: string) => void }) {
+  const [reason, setReason] = useState("");
+  const active = ["draft", "pending_approval", "approved", "queued"].includes(notice.status);
+  return <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold">{notice.title}</h3><p className="mt-1 text-xs text-muted-foreground">{notice.language} · {notice.target_count} recipients · created {formatDate(notice.created_at)}</p></div><Badge variant="outline" className="capitalize">{notice.is_test ? "test · " : ""}{notice.status.replaceAll("_", " ")}</Badge></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{notice.body}</p><div className="mt-4 space-y-2"><Label htmlFor={`notice-reason-${notice.id}`}>Decision reason</Label><Input id={`notice-reason-${notice.id}`} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required for approve, reject, queue, or cancel" /></div><div className="mt-3 flex flex-wrap gap-2">{notice.status === "draft" ? <Button className="min-h-11" onClick={() => onAction("submit")}>Submit for approval</Button> : null}{notice.status === "pending_approval" ? <><Button className="min-h-11" disabled={reason.trim().length < 3} onClick={() => onAction("approve", reason)}>Approve</Button><Button variant="outline" className="min-h-11" disabled={reason.trim().length < 3} onClick={() => onAction("reject", reason)}>Reject</Button></> : null}{notice.status === "approved" && !notice.is_test ? <Button className="min-h-11" disabled={reason.trim().length < 3 || notice.target_count === 0} onClick={() => onAction("queue", reason)}>Queue for delivery</Button> : null}{active ? <Button variant="ghost" className="min-h-11" disabled={reason.trim().length < 3} onClick={() => onAction("cancel", reason)}>Cancel notice</Button> : null}</div>{notice.status === "queued" ? <p className="mt-3 text-xs leading-5 text-muted-foreground">Queued in-app deliveries await the Person 4 delivery worker. Provider send/receipt is not connected.</p> : null}{notice.is_test && notice.status === "approved" ? <p className="mt-2 text-xs text-muted-foreground">Server policy prevents test notices from being queued.</p> : null}</CardContent></Card>;
+}

@@ -123,6 +123,36 @@ paths:
         '401': {description: Authentication required}
         '403': {description: Coordinator access required}
         '503': {description: Service unavailable}
+  /admin/verifiers:
+    get:
+      summary: List active verifiers for coordinator assignment
+      responses:
+        '200': {description: Verifier ID, display name, and email}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+        '503': {description: Service unavailable}
+  /admin/residents:
+    get:
+      summary: List resident IDs and display names for notice targeting
+      responses:
+        '200': {description: Active resident audience}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+        '503': {description: Service unavailable}
+  /admin/alerts/drafts:
+    get:
+      summary: List notice drafts and workflow states for coordinators
+      responses:
+        '200': {description: Recent notice records}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
+        '503': {description: Service unavailable}
+    post:
+      summary: Create a notice draft
+      responses:
+        '201': {description: Draft created}
+        '401': {description: Authentication required}
+        '403': {description: Coordinator access required}
   /reports/{id}/evidence:
     post:
       summary: Attach text or official-link evidence using the scoped token
@@ -194,11 +224,6 @@ paths:
         '200': {description: Decision applied and audited}
         '401': {description: Authentication required}
         '403': {description: Coordinator access required}
-  /admin/alerts/drafts:
-    post:
-      summary: Create a notice draft
-      responses:
-        '201': {description: Draft created}
   /admin/alerts/{id}/submit:
     post:
       summary: Submit a notice draft for human approval

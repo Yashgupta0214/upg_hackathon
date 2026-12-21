@@ -1,0 +1,39 @@
+import { Building2, Droplets, Sun } from "lucide-react";
+import { TrustBadge } from "@/components/safe-ui";
+import type { DemoResource } from "@/lib/demo-data";
+
+const resourceIcons = {
+  water: Droplets,
+  cooling: Sun,
+  shelter: Building2,
+};
+
+const availabilityStyles: Record<DemoResource["availability"], string> = {
+  Available: "text-emerald-900",
+  Limited: "text-amber-950",
+  Unavailable: "text-rose-900",
+  "Needs recheck": "text-rose-900",
+};
+
+export function ResourceRow({ resource }: { resource: DemoResource }) {
+  const Icon = resourceIcons[resource.kind];
+
+  return (
+    <li className="flex gap-3 border-b border-border py-4 last:border-b-0 last:pb-0">
+      <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary">
+        <Icon aria-hidden="true" className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h3 className="min-w-0 text-sm font-semibold text-foreground">{resource.name}</h3>
+          <TrustBadge status={resource.trust} />
+        </div>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">{resource.area}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span className={availabilityStyles[resource.availability]}>{resource.availability}</span>
+          <span className="text-muted-foreground">Checked {resource.lastChecked}</span>
+        </div>
+      </div>
+    </li>
+  );
+}
