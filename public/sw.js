@@ -1,4 +1,4 @@
-const CACHE_NAME = "safesos-shell-v1";
+const CACHE_NAME = "safesos-shell-v2";
 const SHELL_URLS = ["/", "/safesos-neighborhood.png"];
 
 function safeNotificationUrl(value) {
