@@ -53,7 +53,7 @@ These items were not specified in the brief or notes. The PRD uses the indicated
 | Pilot geography | Delhi plus one North Maharashtra district for demo coverage |
 | Initial languages | English, Hindi and Marathi |
 | Public alert approval | Official source alerts are relayed with provenance; local generated high-impact notices require authorized human approval |
-| Team size and skills | Small student team; one full-stack path with Python ingestion worker |
+| Team size and skills | Four student contributors; shared Node.js/TypeScript stack with independently runnable feature work |
 | Real-time data API access | Confirm credentials, terms and quotas; support labelled replay fixtures |
 | SMS integration | Optional for prototype, requires provider setup and opt-in |
 | Cell Broadcast integration | Not part of the app prototype; requires government/operator authorization |

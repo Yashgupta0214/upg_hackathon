@@ -11,9 +11,11 @@ Names are placeholders until the team supplies its member names. Assign one prim
 | Owner | Workstream | Responsibilities | Deliverables |
 |---|---|---|---|
 | Person 1 | Web experience and PWA | Resident dashboard; daily briefing display; alert details; map/list; incident form and status; verifier task UI; admin review screens; responsive layout; English/Hindi/Marathi UI scaffolding; offline cache and report queue | Next.js application; reusable UI components; PWA manifest/service worker; IndexedDB queue; API integration hooks |
-| Person 2 | Backend, database and access control | FastAPI; PostgreSQL/PostGIS migrations; users/roles; alerts, incidents, reports, resources, tasks, notices, deliveries and audit APIs; validation, pagination, rate limits and idempotency; seed data | API service; migrations and indexes; OpenAPI document; role authorization; demo fixtures; API error contract |
+| Person 2 | Backend, database and access control | Next.js Route Handlers; PostgreSQL/PostGIS migrations; users/roles; alerts, incidents, reports, resources, tasks, notices, deliveries and audit APIs; validation, pagination, rate limits and idempotency; seed data | API service; migrations and indexes; OpenAPI document; role authorization; demo fixtures; API error contract |
 | Person 3 | AI agent and review workflow | Grounded chatbot; source-aware summary; stale/conflicting data detection; tool calling; task drafting/assignment; verification state transitions; notice drafting; approval gate; audit of agent suggestions | Agent service/workflow; tool definitions; prompt and retrieval configuration; review/approval workflow; evaluation scenarios and sample outputs |
 | Person 4 | Data integrations, notification and release | SACHET/CAP parser or labelled replay; IMD/CPCB source adapters or fixtures; scheduling and source health; map/geocoding provider setup; web push and SMS demo adapter; deployment; end-to-end demo rehearsal and release notes | Ingestion worker; normalized source records; notification adapters; environment/deployment configuration; source status panel; integration checklist |
+
+All contributors use the same pinned Node.js/TypeScript stack on Windows or macOS. The version matrix, setup commands, Railway topology and fixture workflow are in [`10-development-and-railway.md`](10-development-and-railway.md). The macOS contributor can own any workstream and should pair with a Windows reviewer for a cross-platform review.
 
 ## Shared system contracts
 

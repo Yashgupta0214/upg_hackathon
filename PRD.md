@@ -1,6 +1,6 @@
 # SafeSOS Product Requirements Document
 
-**Version:** 1.1
+**Version:** 1.2
 **Status:** Hackathon product specification
 **Product:** SafeSOS — Hyperlocal Emergency and Everyday Safety
 
@@ -21,15 +21,16 @@ This is the main index for SafeSOS product documentation. The complete PRD is or
 | Safety, user experience and acceptance | [`docs/safesos/07-safety-ux-and-acceptance.md`](docs/safesos/07-safety-ux-and-acceptance.md) |
 | Prototype, rollout and references | [`docs/safesos/08-prototype-rollout-and-references.md`](docs/safesos/08-prototype-rollout-and-references.md) |
 | Four-person team plan | [`docs/safesos/09-team-plan.md`](docs/safesos/09-team-plan.md) |
+| Versioned stack, cross-platform setup and Railway | [`docs/safesos/10-development-and-railway.md`](docs/safesos/10-development-and-railway.md) |
 
 ## Four-person work split
 
 | Person | Ownership | Main deliverables |
 |---|---|---|
 | Person 1 — Web experience | Resident dashboard, map/list, report form, alert details, language/accessibility and PWA offline screens | Responsive Next.js UI, user flows and offline cache/queue |
-| Person 2 — Backend and database | FastAPI service, PostgreSQL/PostGIS schema, authentication/roles, internal REST APIs and audit events | Database migrations, API endpoints, permissions and seed/demo data |
+| Person 2 — Backend and database | Next.js Route Handlers, PostgreSQL/PostGIS schema, authentication/roles, REST APIs and audit events | Database migrations, API endpoints, permissions and seed/demo data |
 | Person 3 — Agent and coordination | Agent tools, grounded chatbot, report review, verification tasks, approval workflow and safety guidance retrieval | Agent workflow, human review screens/API contract, action/audit logging |
-| Person 4 — Data integrations and delivery | SACHET/IMD/CPCB source adapters or labelled fixtures, scheduled ingestion, notification channels, deployment and integration QA | Data connector worker, source health, push/SMS demo setup, deployment and end-to-end scenario validation |
+| Person 4 — Data integrations and delivery | SACHET/IMD/CPCB source adapters or labelled fixtures, scheduled Node worker, notification channels, Railway deployment and integration QA | Data connector worker, source health, push/SMS demo setup and end-to-end scenario validation |
 
 Names are placeholders because the team members' names were not provided. Full assignments, file ownership, integration handoffs and acceptance criteria are in [`docs/safesos/09-team-plan.md`](docs/safesos/09-team-plan.md).
 
@@ -38,6 +39,7 @@ Names are placeholders because the team members' names were not provided. Full a
 - The hackathon brief requires a web-based Agentic AI solution for hyperlocal daily and emergency risks, with people retaining control over critical decisions.
 - The product covers the risks named in the brief, plus fire and public-gathering safety requested by the user.
 - Live API access, credentials, quotas, data reuse terms and authority integrations must be confirmed. Replay fixtures are acceptable for the demo when clearly labelled.
+- The implementation baseline is a shared, pinned Node.js/TypeScript stack hosted on Railway. The current team split is three Windows developers and one macOS developer; all four can own any workstream and use the same project commands, contracts and fixtures.
 - SafeSOS can show cached information offline. A new notification cannot be delivered by the application to a completely disconnected device. SMS requires cellular SMS service and a configured provider. Government Cell Broadcast is a separate authorized system.
 - Organizer rules such as judging criteria, deadline, team size and required submission format were not present in the supplied materials.
 

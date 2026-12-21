@@ -6,29 +6,29 @@
 |---|---|---|
 | Web client | Next.js, React, TypeScript | Responsive web/PWA and shared type definitions |
 | Styling/components | Tailwind CSS, accessible component library | Fast responsive interface |
-| Backend API | FastAPI (Python) | Strong fit for data parsing, GIS and AI orchestration |
-| Database | Supabase PostgreSQL + PostGIS | Relational data, geography queries and auth integration |
-| Authentication | Supabase Auth | User/admin sessions; enforce roles server-side |
+| Backend API | Next.js Route Handlers (Node.js/TypeScript) | One language and runtime across the web app, API and ingestion worker |
+| Database | Railway PostgreSQL 17 + PostGIS 3.5 | Relational data and geographic queries within Railway |
+| Authentication | Better Auth 1.7.31 | App-owned auth with PostgreSQL adapter; enforce roles on the server |
 | AI | One provider API (OpenAI or Gemini), structured outputs/tool calling | Summarization, retrieval and task drafting |
-| Workflow | Database-backed state machine; optional LangGraph if useful | Recoverable multi-step tasks with human wait states |
-| Retrieval | PostgreSQL full-text/pgvector over approved guidance | Grounded chatbot and source retrieval |
+| Workflow | Database-backed state machine | Recoverable multi-step tasks with human wait states |
+| Retrieval | PostgreSQL full-text search over approved guidance | Grounded chatbot and source retrieval without a second vector service |
 | Mapping | Leaflet + OpenStreetMap or approved hosted tile provider | Interactive map with replaceable provider |
-| Ingestion worker | Python scheduled worker; Celery/Redis only if needed | Feed polling, scraping and parsing |
+| Ingestion worker | TypeScript worker service from the same pnpm workspace | Feed polling, parsing, scheduled checks and notification outbox |
 | Offline | PWA service worker + IndexedDB | Cache app shell/guidance and queue reports |
 | Push | Web Push or Firebase Cloud Messaging | Browser/device notifications, permission-based |
 | SMS | Configured Indian SMS gateway | Fallback where mobile SMS service is available |
-| Hosting | Vercel frontend, managed backend/database such as Render/Railway/Supabase | Rapid deployment; confirm regions and quotas |
+| Hosting | Railway for web, worker and PostgreSQL/PostGIS services | One deployment platform with private service networking and one project-level environment |
 | Monitoring | Structured logs, error tracking and connector health dashboard | Diagnose failed sources and delivery |
 
-Keep secrets on the server. Keep the prototype to one AI model and a few well-scoped tools. The agent should not control permissions or publish critical notices by itself.
+Keep secrets on the server. Keep the prototype to one AI model and a few well-scoped tools. The agent should not control permissions or publish critical notices by itself. The versioned, compatible stack and Railway setup are specified in [`10-development-and-railway.md`](10-development-and-railway.md).
 
 ### 10.2 Logical components
 
 1. Web/PWA client.
-2. API and identity service.
+2. Next.js API and identity service.
 3. Source connector and ingestion scheduler.
 4. Normalizer, deduplicator and geospatial matcher.
-5. PostgreSQL/PostGIS datastore.
+5. Railway PostgreSQL/PostGIS datastore.
 6. AI agent orchestration and approved guidance retrieval.
 7. Human task/review dashboard.
 8. Notification queue and channel adapters.
