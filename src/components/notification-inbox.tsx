@@ -137,11 +137,13 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     let active = true;
     const refresh = async () => {
       try {
-        const [broadcasts, personal] = await Promise.all([
-          apiData<Notification[]>("/api/v1/broadcasts").catch(() => []),
-          userId ? apiData<Notification[]>("/api/v1/notifications").catch(() => []) : Promise.resolve([]),
+        const [broadcastResult, personalResult] = await Promise.allSettled([
+          apiData<Notification[]>("/api/v1/broadcasts"),
+          userId ? apiData<Notification[]>("/api/v1/notifications") : Promise.resolve([] as Notification[]),
         ]);
         if (!active) return;
+        const broadcasts = broadcastResult.status === "fulfilled" ? broadcastResult.value : [];
+        const personal = personalResult.status === "fulfilled" ? personalResult.value : [];
         const byNotice = new Map<string, Notification>();
         for (const item of [...personal, ...broadcasts]) {
           if (!byNotice.has(item.notice_id)) byNotice.set(item.notice_id, item);
@@ -157,7 +159,11 @@ export function NotificationInbox({ userId }: { userId?: string }) {
         }
         previousIds.current = nextIds;
         setItems(next);
-        setMessage("");
+        setMessage(broadcastResult.status === "rejected"
+          ? "Live broadcasts could not refresh. Check your connection or try again shortly."
+          : userId && personalResult.status === "rejected"
+            ? "Account notifications could not refresh. Live broadcasts are still shown when available."
+            : "");
       } catch {
         if (active) setMessage("Notifications could not be refreshed. Check your connection and try again.");
       }

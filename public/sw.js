@@ -4,8 +4,9 @@ const SHELL_URLS = ["/", "/safesos-neighborhood.png"];
 function safeNotificationUrl(value) {
   try {
     const target = new URL(typeof value === "string" ? value : "/", self.location.origin);
-    if (target.origin !== self.location.origin) return "/";
-    return `${target.pathname}${target.search}${target.hash}`;
+    if (target.origin === self.location.origin) return `${target.pathname}${target.search}${target.hash}`;
+    if (target.protocol === "https:" && !target.username && !target.password) return target.href;
+    return "/";
   } catch {
     return "/";
   }
@@ -26,11 +27,15 @@ self.addEventListener("push", (event) => {
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = new URL(safeNotificationUrl(event.notification.data?.url), self.location.origin).href;
+  const target = new URL(safeNotificationUrl(event.notification.data?.url), self.location.origin);
+  if (target.origin !== self.location.origin) {
+    event.waitUntil(self.clients.openWindow(target.href));
+    return;
+  }
   event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
     const existing = clients.find((client) => client.url.startsWith(self.location.origin));
-    if (existing) return existing.navigate(target).then(() => existing.focus());
-    return self.clients.openWindow(target);
+    if (existing) return existing.navigate(target.href).then(() => existing.focus());
+    return self.clients.openWindow(target.href);
   }));
 });
 
