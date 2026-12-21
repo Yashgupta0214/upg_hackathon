@@ -17,6 +17,19 @@ function readableCategory(category: string): string {
   return category.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function reportHeadline(category: string, description: string): string {
+  const label = readableCategory(category);
+  const cleaned = description.replace(/\s+/g, " ").trim();
+  if (!cleaned) return `${label} report`;
+  const max = 75;
+  const snippet = cleaned.length > max
+    ? `${cleaned.slice(0, max).replace(/\s+\S*$/, "").trimEnd() || cleaned.slice(0, max).trimEnd()}…`
+    : cleaned;
+  return snippet.toLowerCase().startsWith(label.toLowerCase())
+    ? snippet
+    : `${label} — ${snippet}`;
+}
+
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await actor(request.headers);
   if (!user) return errorResponse(401, "UNAUTHORIZED", "Sign in first.");
@@ -64,14 +77,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
 
     const status = input.data.decision === "verify" ? "verified" : input.data.decision === "reject" ? "rejected" : "under_review";
+    const headline = input.data.decision === "verify" ? reportHeadline(current.category, current.description) : null;
     await client.query(`UPDATE incident_reports SET report_status=$2 WHERE id=$1`, [id, status]);
     await client.query(
       `UPDATE incidents
           SET status=$2,verification_state=$3,
+              title=CASE WHEN $3='verified' THEN $4 ELSE title END,
               verified_at=CASE WHEN $3='verified' THEN now() ELSE verified_at END,
               updated_at=now()
         WHERE id=$1`,
-      [current.incident_id, input.data.decision === "assign" ? "assigned" : status, input.data.decision === "verify" ? "verified" : input.data.decision === "reject" ? "rejected" : "under_review"],
+      [current.incident_id, input.data.decision === "assign" ? "assigned" : status, input.data.decision === "verify" ? "verified" : input.data.decision === "reject" ? "rejected" : "under_review", headline],
     );
 
     let notification: { noticeId: string; recipients: number; pushRecipients: number } | undefined;
@@ -101,7 +116,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         : "Not provided";
       const latitude = Number(current.latitude).toFixed(3);
       const longitude = Number(current.longitude).toFixed(3);
-      const title = `${category} report verified`;
+      const title = headline ?? `${category} report verified`;
       const body = `${category} community report approved by a SafeSOS administrator.\n\nWhat happened: ${current.description}\n\nApproximate location: ${latitude}, ${longitude}\nObserved at: ${observedAt}\n\nThis is an admin-reviewed community report, not an official agency warning. Open the linked report for details and follow official instructions.`;
       const notice = await client.query<{ id: string }>(
         `INSERT INTO notices(

@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   const nearby = [lon, lat, radius_m];
   try {
     const pool = database();
-    const [alerts, resources, observations] = await Promise.all([
+    const [alerts, resources, observations, verifiedReports, broadcasts] = await Promise.all([
       pool.query(`SELECT id,hazard_type,headline,instruction,severity,issued_at,expires_at,
                          a.alert_status AS status,a.source_url,ST_AsGeoJSON(geometry::geometry)::json AS geometry
                   FROM alerts a WHERE ${publicFilter}
@@ -40,12 +40,30 @@ export async function GET(request: NextRequest) {
                   ORDER BY o.metric,o.observed_at DESC,o.id LIMIT 30`, [
         ...nearby, process.env.DEMO_MODE === "true",
       ]),
+      pool.query(`SELECT r.id, r.category, r.description, r.submitted_at, r.observed_at,
+                         i.title AS headline, i.verification_state, i.verified_at,
+                         ST_Y(r.geom::geometry) AS latitude, ST_X(r.geom::geometry) AS longitude
+                  FROM incident_reports r
+                  JOIN incidents i ON i.id = r.incident_id
+                  WHERE r.report_status = 'verified'
+                  ORDER BY COALESCE(i.verified_at, r.submitted_at) DESC
+                  LIMIT 50`),
+      pool.query(`SELECT id, title, body, created_at, expires_at, source_summary
+                  FROM notices
+                  WHERE is_test = false
+                    AND notice_type = 'emergency_buzzer'
+                    AND status IN ('approved','queued','published')
+                    AND (expires_at IS NULL OR expires_at > now())
+                  ORDER BY COALESCE(published_at, approved_at, created_at) DESC
+                  LIMIT 20`),
     ]);
     return NextResponse.json({
       data: {
         alerts: alerts.rows,
         resources: resources.rows,
         observations: observations.rows,
+        verified_reports: verifiedReports.rows,
+        broadcasts: broadcasts.rows,
         center: { latitude: lat, longitude: lon },
         radius_m,
       },

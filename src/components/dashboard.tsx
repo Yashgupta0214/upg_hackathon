@@ -183,10 +183,24 @@ export function Dashboard() {
 
   useEffect(() => {
     let active = true;
+    let inFlight = false;
     void apiData<Profile>("/api/v1/me").then((user) => { if (active) setProfile(user); }).catch(() => { if (active) setProfile(null); });
     setFeed(null);
-    void loadResidentData(activeLocation).then((data) => { if (active) setFeed(data); });
-    return () => { active = false; };
+    const refresh = () => {
+      if (inFlight) return;
+      inFlight = true;
+      void loadResidentData(activeLocation)
+        .then((data) => { if (active) setFeed(data); })
+        .finally(() => { inFlight = false; });
+    };
+    refresh();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [activeLocation]);
 
   function changeLanguage(value: string) {
@@ -439,17 +453,25 @@ export function Dashboard() {
                       id="alerts-title"
                       title={copy.alertsReports}
                       description={copy.alertsDescription}
-                      action={<span className="text-xs font-medium text-muted-foreground">{alerts.length} active items</span>}
+                      action={
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {feed
+                            ? `${alerts.length} active ${alerts.length === 1 ? "item" : "items"} · ${communityAlerts.length} approved ${communityAlerts.length === 1 ? "report" : "reports"}`
+                            : "Loading…"}
+                        </span>
+                      }
                     />
                     <Tabs defaultValue="all" className="w-full">
                       <TabsList variant="line" className="w-full justify-start gap-1 border-b border-border">
                         <TabsTrigger value="all" className="flex-none px-3">{copy.all} <span className="ml-1 text-xs text-muted-foreground">{alerts.length}</span></TabsTrigger>
                         <TabsTrigger value="source" className="flex-none px-3">{copy.sourceReplay} <span className="ml-1 text-xs text-muted-foreground">{sourceAlerts.length}</span></TabsTrigger>
-                        <TabsTrigger value="community" className="flex-none px-3">{copy.localReports} <span className="ml-1 text-xs text-muted-foreground">{communityAlerts.length}</span></TabsTrigger>
+                        <TabsTrigger value="community" className="flex-none px-3">
+                          {copy.localReports} <span className="ml-1 text-xs text-muted-foreground" aria-label={`${communityAlerts.length} approved community reports`}>{communityAlerts.length}</span>
+                        </TabsTrigger>
                       </TabsList>
                       <TabsContent value="all" className="mt-4"><AlertList alerts={alerts} onOpen={setSelectedAlert} empty={query ? "No alerts match your search." : feed ? "No active alerts within 25 km." : "Loading nearby alerts…"} /></TabsContent>
-                      <TabsContent value="source" className="mt-4"><AlertList alerts={sourceAlerts} onOpen={setSelectedAlert} empty={query ? "No source alerts match your search." : "No active official alerts within 25 km."} /></TabsContent>
-                      <TabsContent value="community" className="mt-4"><AlertList alerts={communityAlerts} onOpen={setSelectedAlert} empty={query ? "No local reports match your search." : "No verified community reports within 25 km."} /></TabsContent>
+                      <TabsContent value="source" className="mt-4"><AlertList alerts={sourceAlerts} onOpen={setSelectedAlert} empty={query ? "No source alerts match your search." : feed ? "No active official alerts within 25 km." : "Loading official alerts…"} /></TabsContent>
+                      <TabsContent value="community" className="mt-4"><AlertList alerts={communityAlerts} onOpen={setSelectedAlert} empty={query ? "No approved community reports match your search." : feed ? "No approved community reports yet." : "Loading approved community reports…"} /></TabsContent>
                     </Tabs>
                   </CardContent>
                 </Card>
@@ -550,7 +572,7 @@ export function Dashboard() {
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] xl:hidden">
         <NavigationLinks mobile activeHref={activeHref} onNavigate={setActiveHref} copy={copy} />
       </div>
-      <ReportSheet open={reportOpen} onOpenChange={setReportOpen} areaLabel={area.label} language={language} />
+      <ReportSheet open={reportOpen} onOpenChange={setReportOpen} areaLabel={liveLabel} language={language} />
       <AlertDetailSheet alert={selectedAlert} onOpenChange={(open) => { if (!open) setSelectedAlert(null); }} />
       <button
         type="button"

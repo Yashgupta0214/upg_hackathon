@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Bell, ExternalLink, LogOut, Save, UserRound } from "lucide-react";
-import { apiData, type Profile } from "@/lib/api-client";
+import { ApiError, apiData, type Profile } from "@/lib/api-client";
 import { saveLanguage } from "@/lib/language-store";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ export function AccountPage() {
   const [saved, setSaved] = useState(false);
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [pushNotConfigured, setPushNotConfigured] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -85,7 +86,7 @@ export function AccountPage() {
   }
 
   async function togglePush() {
-    setPushBusy(true); setError(""); setSaved(false);
+    setPushBusy(true); setError(""); setSaved(false); setPushNotConfigured(false);
     try {
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
         throw new Error("This browser does not support web notifications.");
@@ -107,7 +108,13 @@ export function AccountPage() {
         setPreferences((current) => ({ ...current, web_push_enabled: true }));
       }
       setSaved(true);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Browser notifications could not be updated."); }
+    } catch (cause) {
+      if (cause instanceof ApiError && (cause.code === "PUSH_NOT_CONFIGURED" || (cause.status === 503 && /not configured/i.test(cause.message)))) {
+        setPushNotConfigured(true);
+      } else {
+        setError(cause instanceof Error ? cause.message : "Browser notifications could not be updated.");
+      }
+    }
     finally { setPushBusy(false); }
   }
 
@@ -146,6 +153,17 @@ export function AccountPage() {
           <div className="space-y-2"><Label htmlFor="language">Language</Label><Select value={preferences.preferred_language} onValueChange={(value) => { if (value) setPreferences((current) => ({ ...current, preferred_language: value })); }}><SelectTrigger id="language" className="min-h-11 w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="en-IN">English</SelectItem><SelectItem value="hi-IN">हिन्दी</SelectItem><SelectItem value="mr-IN">मराठी</SelectItem></SelectContent></Select></div>
           <fieldset className="space-y-2"><legend className="text-sm font-medium">Hazards you want to follow</legend><div className="grid gap-2 sm:grid-cols-2">{[["heatwave", "Heat"], ["weather", "Severe weather"], ["flood", "Flooding"], ["air_quality", "Air quality"], ["fire", "Fire"], ["water_shortage", "Water supply"], ["traffic", "Traffic"], ["public_safety", "Public safety"]].map(([value, label]) => <label key={value} className="flex min-h-11 items-center gap-3 rounded-xl border border-border px-3 text-sm"><input type="checkbox" checked={preferences.hazard_types.includes(value)} onChange={(event) => setPreferences((current) => ({ ...current, hazard_types: event.target.checked ? [...current.hazard_types, value] : current.hazard_types.filter((item) => item !== value) }))} className="size-4 accent-[var(--primary)]" />{label}</label>)}</div></fieldset>
           <div className="grid gap-3 sm:grid-cols-2"><div className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border p-3 text-sm"><span>Browser alerts<small className="mt-1 block text-xs leading-5 text-muted-foreground">{pushSubscribed ? "This browser is subscribed to SafeSOS push." : "Enable alerts on this browser. Requires internet at delivery time."}</small></span><Button type="button" variant="outline" className="min-h-10 shrink-0" disabled={pushBusy} onClick={togglePush}>{pushBusy ? "Working…" : pushSubscribed ? "Turn off" : "Enable"}</Button></div><label className="flex min-h-12 items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={preferences.sms_enabled} onChange={(event) => setPreferences((current) => ({ ...current, sms_enabled: event.target.checked }))} /><span>SMS preference<small className="mt-1 block text-xs leading-5 text-muted-foreground">No SMS is sent until a provider is selected and configured.</small></span></label></div>
+          {pushNotConfigured ? (
+            <p role="status" className="rounded-xl border border-border bg-secondary/50 p-3 text-sm leading-6 text-foreground">
+              Background web push is not configured on this server yet. To get immediate alerts and a buzzer in any browser while the page is open (no server push keys needed), go to the{" "}
+              <Link href="/" className="font-semibold text-primary underline underline-offset-4">main dashboard</Link>{" "}
+              and click <strong>Enable device alerts</strong>. To unlock background push while SafeSOS is closed, set{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">WEB_PUSH_VAPID_PUBLIC_KEY</code>,{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">WEB_PUSH_VAPID_PRIVATE_KEY</code>, and{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">WEB_PUSH_VAPID_SUBJECT</code>{" "}
+              in Railway Variables.
+            </p>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="quiet-start">Quiet hours start</Label><Input id="quiet-start" type="time" value={preferences.quiet_hours_start?.slice(0, 5) ?? ""} onChange={(event) => setPreferences((current) => ({ ...current, quiet_hours_start: event.target.value || null }))} /></div><div className="space-y-2"><Label htmlFor="quiet-end">Quiet hours end</Label><Input id="quiet-end" type="time" value={preferences.quiet_hours_end?.slice(0, 5) ?? ""} onChange={(event) => setPreferences((current) => ({ ...current, quiet_hours_end: event.target.value || null }))} /></div></div>
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}{saved ? <p role="status" className="text-sm text-emerald-800">Preferences saved to your account.</p> : null}<Button disabled={busy} className="min-h-11"><Save className="size-4" />{busy ? "Saving…" : "Save preferences"}</Button>
         </form></CardContent></Card>

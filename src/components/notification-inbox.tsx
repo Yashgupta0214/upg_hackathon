@@ -94,22 +94,35 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     const options: NotificationOptions = {
       body: bodyText,
       icon: "/icon.svg",
+      badge: "/icon.svg",
       tag: `safesos-${item.notice_id}`,
+      requireInteraction: item.status !== "test",
       data: { url: targetUrl },
     };
-    try {
-      if ("serviceWorker" in navigator) {
+    const showFallbackNotification = () => {
+      const notification = new window.Notification(item.title, options);
+      notification.onclick = () => {
+        window.focus();
+        if (/^https?:\/\//i.test(targetUrl)) window.open(targetUrl, "_blank", "noopener,noreferrer");
+        notification.close();
+      };
+    };
+    if ("serviceWorker" in navigator) {
+      try {
         let registration = await navigator.serviceWorker.getRegistration("/");
         if (!registration) registration = await navigator.serviceWorker.register("/sw.js");
-        await registration.showNotification(item.title, options);
-      } else {
-        const notification = new window.Notification(item.title, options);
-        notification.onclick = () => {
-          window.focus();
-          if (/^https?:\/\//i.test(targetUrl)) window.open(targetUrl, "_blank", "noopener,noreferrer");
-          notification.close();
+        const swOptions: NotificationOptions & { vibrate?: number[] } = {
+          ...options,
+          vibrate: [300, 150, 300, 150, 300],
         };
+        await registration.showNotification(item.title, swOptions);
+        return;
+      } catch {
+        /* Fall back to window.Notification when service worker notifications fail. */
       }
+    }
+    try {
+      showFallbackNotification();
     } catch {
       setDeviceMessage("The browser allowed notifications, but could not show one. Check this site’s notification settings.");
     }

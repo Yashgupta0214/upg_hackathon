@@ -6,7 +6,53 @@ type ApiResource = { id: string; name: string; resource_type: string; address?: 
 export type SafetyObservation = { metric: string; value_numeric?: number | null; value_text?: string | null; unit?: string | null; observed_at?: string | null; station?: string | null; source_url?: string | null; is_test?: boolean };
 export type MapFeature = { id?: string; geometry?: { type: string; coordinates: unknown }; properties?: { headline?: string; hazard_type?: string; severity?: string } };
 export type MapConfig = { tile_url: string; attribution: string; attribution_url: string };
-export type ApiDashboard = { alerts: Array<{ id: string; hazard_type?: string; headline?: string; instruction?: string | null; severity?: string; status?: string; source_url?: string | null; issued_at?: string | null; expires_at?: string | null }>; resources: ApiResource[]; observations: SafetyObservation[] };
+type ApiVerifiedReport = {
+  id: string;
+  category: string;
+  description: string;
+  submitted_at?: string | null;
+  observed_at?: string | null;
+  headline?: string | null;
+  verification_state?: string | null;
+  verified_at?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+};
+type ApiBroadcast = {
+  id: string;
+  title: string;
+  body: string;
+  created_at?: string | null;
+  expires_at?: string | null;
+  source_summary?: Array<{ title?: string; source_url?: string | null }> | null;
+};
+export type ApiDashboard = {
+  alerts: Array<{ id: string; hazard_type?: string; headline?: string; instruction?: string | null; severity?: string; status?: string; source_url?: string | null; issued_at?: string | null; expires_at?: string | null }>;
+  resources: ApiResource[];
+  observations: SafetyObservation[];
+  verified_reports?: ApiVerifiedReport[];
+  broadcasts?: ApiBroadcast[];
+};
+
+function validHttpUrl(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export type LiveNearbyResource = {
+  id: string;
+  name: string;
+  resource_type: "hospital" | "police" | "fire_station" | "water_point";
+  address: string;
+  latitude: number;
+  longitude: number;
+  source: string;
+};
 
 export type LiveConditions = {
   location: {
@@ -37,6 +83,7 @@ export type LiveConditions = {
     source_url: string;
     trend: Array<{ time: string; label: string; value: number }>;
   } | null;
+  nearby_resources?: LiveNearbyResource[];
   fetched_at: string;
 };
 
@@ -143,21 +190,94 @@ export async function loadResidentData(location: ResidentLocation): Promise<Resi
         trust: status === "test" || status === "exercise" ? "demo" as const : status === "active" || status === "updated" ? "official" as const : "unverified" as const,
       };
     });
-    const resources = dashboard.resources.map((resource) => ({
+    const broadcastAlerts: DemoAlert[] = (dashboard.broadcasts ?? []).map((notice) => {
+      const sourceUrl = Array.isArray(notice.source_summary) ? validHttpUrl(notice.source_summary[0]?.source_url) : undefined;
+      return {
+        id: notice.id,
+        title: notice.title,
+        detail: notice.body,
+        area: areaLabel,
+        category: "source" as const,
+        label: "emergency alert",
+        source: "SafeSOS admin broadcast",
+        sourceUrl,
+        updatedAt: formatDate(notice.created_at),
+        issuedAt: formatDate(notice.created_at),
+        expiresAt: formatDate(notice.expires_at),
+        guidance: notice.body,
+        trust: "official" as const,
+      };
+    });
+    const verifiedReportAlerts: DemoAlert[] = (dashboard.verified_reports ?? []).map((report) => {
+      const lat = Number(report.latitude);
+      const lon = Number(report.longitude);
+      const hasCoords = report.latitude !== null && report.latitude !== undefined && report.longitude !== null && report.longitude !== undefined && Number.isFinite(lat) && Number.isFinite(lon);
+      return {
+        id: report.id,
+        title: report.headline || report.category,
+        detail: report.description,
+        area: hasCoords ? `${lat.toFixed(3)}, ${lon.toFixed(3)}` : areaLabel,
+        category: "community" as const,
+        label: report.category.replaceAll("_", " "),
+        source: "Admin-verified community report",
+        sourceUrl: `/reports/${report.id}`,
+        updatedAt: formatDate(report.verified_at || report.submitted_at),
+        issuedAt: formatDate(report.submitted_at || report.observed_at || report.verified_at),
+        expiresAt: "Active · admin verified",
+        guidance: "Admin-verified community report. Open the linked report for details and follow official instructions.",
+        trust: "verified" as const,
+      };
+    });
+    const seenAlertIds = new Set<string>();
+    const combinedAlerts = [...broadcastAlerts, ...verifiedReportAlerts, ...alerts].filter((item) => {
+      if (seenAlertIds.has(item.id)) return false;
+      seenAlertIds.add(item.id);
+      return true;
+    });
+    const verifiedReportFeatures: MapFeature[] = (dashboard.verified_reports ?? [])
+      .filter((report) => report.latitude !== null && report.latitude !== undefined && report.longitude !== null && report.longitude !== undefined && Number.isFinite(Number(report.latitude)) && Number.isFinite(Number(report.longitude)))
+      .map((report) => ({
+        id: report.id,
+        geometry: { type: "Point", coordinates: [Number(report.longitude), Number(report.latitude)] },
+        properties: {
+          headline: report.headline || report.category.replaceAll("_", " "),
+          hazard_type: report.category,
+          severity: "moderate",
+        },
+      }));
+    const dbResources = dashboard.resources.map((resource) => ({
       id: resource.id,
       name: resource.name,
       kind: resource.resource_type.includes("water") ? "water" as const : resource.resource_type.includes("cool") ? "cooling" as const : "shelter" as const,
       area: resource.address || "Address not provided",
       availability: resource.availability === "available" ? "Available" as const : resource.availability === "limited" ? "Limited" as const : resource.availability === "unavailable" ? "Unavailable" as const : "Needs recheck" as const,
       lastChecked: formatDate(resource.last_verified_at),
-      trust: resource.last_verified_at ? "demo" as const : "stale" as const,
+      trust: resource.last_verified_at ? "verified" as const : "stale" as const,
+    }));
+    const seenResourceNames = new Set(dbResources.map((item) => item.name.toLowerCase()));
+    const osmResources = (live?.nearby_resources ?? [])
+      .filter((item) => !seenResourceNames.has(item.name.toLowerCase()))
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        kind: item.resource_type === "water_point" ? "water" as const : "shelter" as const,
+        area: `${item.resource_type.replaceAll("_", " ")} · ${item.address}`,
+        availability: "Needs recheck" as const,
+        lastChecked: "OpenStreetMap",
+        trust: "unverified" as const,
+      }));
+    const resources = [...dbResources, ...osmResources];
+    const osmFeatures: MapFeature[] = (live?.nearby_resources ?? []).map((item) => ({
+      id: item.id,
+      geometry: { type: "Point", coordinates: [item.longitude, item.latitude] },
+      properties: { headline: `${item.name} (${item.resource_type.replaceAll("_", " ")})`, hazard_type: item.resource_type },
     }));
     const feed = {
-      alerts,
+      alerts: combinedAlerts,
       resources,
       observations: dashboard.observations,
       live,
-      mapFeatures: map.features,
+      mapFeatures: [...map.features, ...verifiedReportFeatures, ...osmFeatures],
       mapConfig,
       mapCenter: { latitude: location.lat, longitude: location.lon },
     };

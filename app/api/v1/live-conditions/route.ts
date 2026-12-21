@@ -9,6 +9,21 @@ const querySchema = z.object({
 
 export const runtime = "nodejs";
 
+type NearbyResource = {
+  id: string;
+  name: string;
+  resource_type: "hospital" | "police" | "fire_station" | "water_point";
+  address: string;
+  latitude: number;
+  longitude: number;
+  source: "OpenStreetMap";
+};
+
+const CACHE_TTL_MS = 10 * 60 * 1_000;
+const cacheStore = globalThis as typeof globalThis & {
+  safeSOSNearbyCache?: Map<string, { expiresAt: number; resources: NearbyResource[] }>;
+};
+
 function weatherLabel(code: number | null | undefined): string {
   if (code == null) return "Current reading";
   if (code === 0) return "Clear sky";
@@ -45,6 +60,71 @@ async function fetchJson<T>(url: string, headers?: Record<string, string>, timeo
   } catch {
     return null;
   }
+}
+
+type NominatimItem = {
+  place_id?: number;
+  name?: string;
+  display_name?: string;
+  lat?: string;
+  lon?: string;
+};
+
+async function fetchNearbyResources(lat: number, lon: number): Promise<NearbyResource[]> {
+  const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const cache = (cacheStore.safeSOSNearbyCache ??= new Map());
+  const cached = cache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.resources;
+
+  const delta = 0.08; // ~9 km around the user
+  const viewbox = `${(lon - delta).toFixed(4)},${(lat + delta).toFixed(4)},${(lon + delta).toFixed(4)},${(lat - delta).toFixed(4)}`;
+  const headers = { "User-Agent": "SafeSOS/1.0 (+https://upghackathon-production.up.railway.app)" };
+  const queries: Array<{ term: string; type: NearbyResource["resource_type"] }> = [
+    { term: "hospital", type: "hospital" },
+    { term: "police", type: "police" },
+    { term: "fire station", type: "fire_station" },
+  ];
+
+  const results = await Promise.all(
+    queries.map(async ({ term, type }) => {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(term)}&viewbox=${viewbox}&bounded=1&limit=4`;
+      const rows = (await fetchJson<NominatimItem[]>(url, headers, 6000)) ?? [];
+      return rows
+        .map((item): NearbyResource | null => {
+          const name = item.name?.trim();
+          const itemLat = Number(item.lat);
+          const itemLon = Number(item.lon);
+          if (!name || !Number.isFinite(itemLat) || !Number.isFinite(itemLon)) return null;
+          const shortAddress = (item.display_name ?? "")
+            .split(",")
+            .slice(1, 4)
+            .map((part) => part.trim())
+            .filter(Boolean)
+            .join(", ");
+          return {
+            id: `osm-${type}-${item.place_id ?? `${itemLat}-${itemLon}`}`,
+            name,
+            resource_type: type,
+            address: shortAddress || "Address on OpenStreetMap",
+            latitude: itemLat,
+            longitude: itemLon,
+            source: "OpenStreetMap",
+          };
+        })
+        .filter((item): item is NearbyResource => item !== null);
+    }),
+  );
+
+  const dedup = new Map<string, NearbyResource>();
+  for (const item of results.flat()) {
+    const key = item.name.toLowerCase();
+    if (!dedup.has(key)) dedup.set(key, item);
+  }
+  const resources = Array.from(dedup.values()).slice(0, 12);
+  if (resources.length > 0) {
+    cache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, resources });
+  }
+  return resources;
 }
 
 export async function GET(request: NextRequest) {
@@ -96,10 +176,11 @@ export async function GET(request: NextRequest) {
     };
   };
 
-  const [weather, aqi, geo] = await Promise.all([
+  const [weather, aqi, geo, nearbyResources] = await Promise.all([
     fetchJson<WeatherResp>(weatherUrl),
     fetchJson<AqiResp>(aqiUrl),
     fetchJson<GeoResp>(geoUrl, { "User-Agent": "SafeSOS/1.0 (+https://upghackathon-production.up.railway.app)" }),
+    fetchNearbyResources(lat, lon),
   ]);
 
   const hourlyTimes = aqi?.hourly?.time ?? [];
@@ -166,6 +247,7 @@ export async function GET(request: NextRequest) {
               trend: aqiTrend,
             }
           : null,
+        nearby_resources: nearbyResources,
         fetched_at: new Date().toISOString(),
       },
     },

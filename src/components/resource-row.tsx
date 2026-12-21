@@ -1,12 +1,16 @@
-import { Building2, Droplets, Sun } from "lucide-react";
+import { Building2, Droplets, Flame, Hospital, Shield, Sun } from "lucide-react";
 import { TrustBadge } from "@/components/safe-ui";
 import type { DemoResource } from "@/lib/demo-data";
 
-const resourceIcons = {
-  water: Droplets,
-  cooling: Sun,
-  shelter: Building2,
-};
+function getResourceIcon(resource: DemoResource) {
+  if (resource.kind === "water") return Droplets;
+  if (resource.kind === "cooling") return Sun;
+  const text = `${resource.area} ${resource.name}`.toLowerCase();
+  if (text.includes("hospital")) return Hospital;
+  if (text.includes("police")) return Shield;
+  if (text.includes("fire")) return Flame;
+  return Building2;
+}
 
 const availabilityStyles: Record<DemoResource["availability"], string> = {
   Available: "text-emerald-900",
@@ -16,7 +20,7 @@ const availabilityStyles: Record<DemoResource["availability"], string> = {
 };
 
 export function ResourceRow({ resource }: { resource: DemoResource }) {
-  const Icon = resourceIcons[resource.kind];
+  const Icon = getResourceIcon(resource);
 
   return (
     <li className="flex gap-3 border-b border-border py-4 last:border-b-0 last:pb-0">
