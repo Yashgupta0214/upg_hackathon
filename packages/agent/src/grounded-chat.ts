@@ -48,7 +48,7 @@ export class GroundedChatAgent {
     }
 
     const now = this.clock.now();
-    const evidence = (await this.retriever.search(question, input.locationLabel)).filter((item) =>
+    const evidence = (await this.retriever.search(question, input.locationLabel, input.locale)).filter((item) =>
       isUsableEvidence(item, now),
     );
     if (evidence.length === 0) {

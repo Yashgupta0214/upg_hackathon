@@ -1,5 +1,7 @@
 import type {
   AgentRepository,
+  AgentRunFinish,
+  AgentRunStart,
   ActorRole,
   AlertForSummary,
   AlertSummary,
@@ -7,6 +9,9 @@ import type {
   NoticeDraft,
   NoticeRecord,
   VerificationTaskProposal,
+  VerificationTaskRecord,
+  VerificationTaskStatus,
+  VerificationTaskResponse,
 } from "./types.js";
 import { summarizeOfficialAlert } from "./alert-summary.js";
 
@@ -22,15 +27,24 @@ export class SafetyWorkflowAgent {
     return summarizeOfficialAlert(alert);
   }
 
+  startAgentRun(input: AgentRunStart): Promise<{ id: string }> {
+    return this.repository.startAgentRun(input);
+  }
+
+  finishAgentRun(input: AgentRunFinish): Promise<void> {
+    return this.repository.finishAgentRun(input);
+  }
+
   async proposeVerificationTask(input: {
     proposal: VerificationTaskProposal;
     actorId: string;
+    actionKey?: string;
   }): Promise<{ id: string }> {
     if (!input.proposal.assignee.isActive) {
       throw new Error("Cannot assign a verification task to an inactive user.");
     }
-    if (!input.proposal.prompt.trim() || !input.proposal.title.trim()) {
-      throw new Error("A verification task needs a clear title and prompt.");
+    if (!input.proposal.prompt.trim() || !input.proposal.taskType.trim()) {
+      throw new Error("A verification task needs a type and prompt.");
     }
 
     return this.repository.createVerificationTask(input.proposal, {
@@ -39,14 +53,31 @@ export class SafetyWorkflowAgent {
       action: "verification_task_proposed",
       entityType: "verification_task",
       occurredAt: this.clock.now().toISOString(),
+      ...(input.actionKey ? { requestId: input.actionKey } : {}),
       reason: "AI proposed a human check; the assignee must provide the verification result.",
       metadata: { evidenceIds: input.proposal.evidenceIds },
+    });
+  }
+
+  transitionVerificationTask(input: {
+    taskId: string;
+    expectedStatus: VerificationTaskStatus;
+    nextStatus: VerificationTaskStatus;
+    actorId: string;
+    actorRole: ActorRole;
+    response?: VerificationTaskResponse;
+    reason?: string;
+  }): Promise<VerificationTaskRecord> {
+    return this.repository.transitionVerificationTask({
+      ...input,
+      occurredAt: this.clock.now().toISOString(),
     });
   }
 
   async createNoticeDraft(input: {
     draft: NoticeDraft;
     actorId: string;
+    actionKey?: string;
   }): Promise<NoticeRecord> {
     if (!input.draft.title.trim() || !input.draft.body.trim()) {
       throw new Error("A notice draft needs a title and body.");
@@ -57,6 +88,12 @@ export class SafetyWorkflowAgent {
     if (!input.draft.targetArea.trim()) {
       throw new Error("A notice draft needs a defined target area.");
     }
+    if (
+      input.draft.targetGeometry.type !== "MultiPolygon" ||
+      input.draft.targetGeometry.coordinates.length === 0
+    ) {
+      throw new Error("A notice draft needs a trusted target-area boundary from the backend.");
+    }
 
     return this.repository.createNotice(
       { ...input.draft, createdBy: input.actorId },
@@ -66,6 +103,7 @@ export class SafetyWorkflowAgent {
         action: "notice_draft_created",
         entityType: "notice",
         occurredAt: this.clock.now().toISOString(),
+        ...(input.actionKey ? { requestId: input.actionKey } : {}),
         reason: "AI-created notices require human review before publication.",
         metadata: { sourceEvidenceIds: input.draft.sourceEvidenceIds },
       },
