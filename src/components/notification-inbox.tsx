@@ -38,6 +38,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   const [items, setItems] = useState<Notification[]>([]);
   const [message, setMessage] = useState("");
   const [soundOn, setSoundOn] = useState(false);
+  const [buzzerPlaying, setBuzzerPlaying] = useState(false);
   const [deviceAlertsOn, setDeviceAlertsOn] = useState(false);
   const [deviceMessage, setDeviceMessage] = useState("");
   const [readIds, setReadIds] = useState<string[]>([]);
@@ -45,35 +46,81 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   const audioContext = useRef<AudioContext | null>(null);
   const soundEnabled = useRef(false);
   const deviceAlertsEnabled = useRef(false);
+  const buzzerNodes = useRef<Array<{ oscillator: OscillatorNode; gain: GainNode }>>([]);
+  const buzzerTimer = useRef<number | null>(null);
+
+  const stopBuzzer = useCallback(() => {
+    if (buzzerTimer.current !== null) window.clearTimeout(buzzerTimer.current);
+    buzzerTimer.current = null;
+    const now = audioContext.current?.currentTime ?? 0;
+    for (const { oscillator, gain } of buzzerNodes.current) {
+      try {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setTargetAtTime(0.0001, now, 0.025);
+        oscillator.stop(now + 0.12);
+      } catch { /* The tone may already have ended. */ }
+    }
+    buzzerNodes.current = [];
+    setBuzzerPlaying(false);
+  }, []);
 
   const buzz = useCallback(async () => {
     const AudioContextConstructor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioContextConstructor) return false;
     try {
-    const context = audioContext.current ?? new AudioContextConstructor();
-    audioContext.current = context;
-    if (context.state === "suspended") await context.resume();
-    if (context.state !== "running") return false;
-    const now = context.currentTime;
-    for (const [index, frequency] of [880, 660, 880].entries()) {
-      const start = now + index * 0.28;
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = "square";
-      oscillator.frequency.value = frequency;
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.28, start + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start(start);
-      oscillator.stop(start + 0.2);
-    }
-    return true;
+      if (buzzerTimer.current !== null) return true;
+      const context = audioContext.current?.state === "closed" ? new AudioContextConstructor() : audioContext.current ?? new AudioContextConstructor();
+      audioContext.current = context;
+      if (context.state === "suspended") await context.resume();
+      if (context.state !== "running") return false;
+
+      const start = context.currentTime;
+      const duration = 12;
+      const end = start + duration;
+      const primary = context.createOscillator();
+      const primaryGain = context.createGain();
+      primary.type = "sawtooth";
+      primary.frequency.setValueAtTime(720, start);
+      for (let time = start; time < end; time += 0.6) {
+        primary.frequency.linearRampToValueAtTime(1_080, Math.min(time + 0.3, end));
+        primary.frequency.linearRampToValueAtTime(720, Math.min(time + 0.6, end));
+      }
+      primaryGain.gain.setValueAtTime(0.0001, start);
+      primaryGain.gain.exponentialRampToValueAtTime(0.34, start + 0.06);
+      primaryGain.gain.setValueAtTime(0.34, end - 0.12);
+      primaryGain.gain.exponentialRampToValueAtTime(0.0001, end);
+      primary.connect(primaryGain);
+      primaryGain.connect(context.destination);
+
+      const undertone = context.createOscillator();
+      const undertoneGain = context.createGain();
+      undertone.type = "square";
+      undertone.frequency.setValueAtTime(360, start);
+      for (let time = start; time < end; time += 0.6) {
+        undertone.frequency.linearRampToValueAtTime(540, Math.min(time + 0.3, end));
+        undertone.frequency.linearRampToValueAtTime(360, Math.min(time + 0.6, end));
+      }
+      undertoneGain.gain.setValueAtTime(0.0001, start);
+      undertoneGain.gain.exponentialRampToValueAtTime(0.1, start + 0.06);
+      undertoneGain.gain.setValueAtTime(0.1, end - 0.12);
+      undertoneGain.gain.exponentialRampToValueAtTime(0.0001, end);
+      undertone.connect(undertoneGain);
+      undertoneGain.connect(context.destination);
+
+      buzzerNodes.current = [{ oscillator: primary, gain: primaryGain }, { oscillator: undertone, gain: undertoneGain }];
+      primary.start(start);
+      undertone.start(start);
+      primary.stop(end + 0.02);
+      undertone.stop(end + 0.02);
+      setBuzzerPlaying(true);
+      buzzerTimer.current = window.setTimeout(stopBuzzer, duration * 1_000 + 100);
+      return true;
     } catch {
       return false;
     }
-  }, []);
+  }, [stopBuzzer]);
+
+  useEffect(() => () => stopBuzzer(), [stopBuzzer]);
 
   const showDeviceNotification = useCallback(async (item: Notification) => {
     if (!("Notification" in window) || window.Notification.permission !== "granted") return;
@@ -159,7 +206,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     }
     deviceAlertsEnabled.current = true;
     setDeviceAlertsOn(true);
-    setDeviceMessage(`${played ? "Buzzer played." : "Buzzer did not play; check device media volume and browser sound settings."} System notifications are enabled for this session. The test notification confirms they can appear on this device.`);
+      setDeviceMessage(`${played ? "12-second buzzer started." : "Buzzer did not start; check device media volume and browser sound settings."} System notifications are enabled for this session. The test notification confirms they can appear on this device.`);
     await showDeviceNotification({ id: "test", notice_id: "safesos-test", status: "test", created_at: new Date().toISOString(), title: "SafeSOS device alerts enabled", body: "New disaster notices can appear here while SafeSOS is open." });
   }
 
@@ -196,9 +243,10 @@ export function NotificationInbox({ userId }: { userId?: string }) {
               {soundOn ? <Volume2 aria-hidden="true" className="size-4" /> : <VolumeX aria-hidden="true" className="size-4" />}
               {soundOn ? "Buzzer on" : "Enable buzzer"}
             </Button>
+            {buzzerPlaying ? <Button type="button" variant="destructive" className="min-h-11" onClick={stopBuzzer}>Stop buzzer</Button> : null}
           </div>
         </div>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">Device notifications and the buzzer alert this signed-in browser when a new notice arrives. Keep SafeSOS open; remote push delivery is not connected yet.</p>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">Each new notice triggers a continuous 12-second buzzer and device notification. Keep SafeSOS open; remote push delivery is not connected yet. You can stop the buzzer early.</p>
         {deviceMessage ? <p role="status" className="mt-2 text-sm text-muted-foreground">{deviceMessage}</p> : null}
         {message ? <p role="status" className="mt-3 text-sm text-destructive">{message}</p> : null}
         {items.length ? <ul className="mt-4 divide-y divide-border border-t border-border">{items.slice(0, 5).map((item) => {
