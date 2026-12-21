@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { actor } from "../../../../../../lib/authorization";
+import type { PoolClient } from "pg";
 import { database } from "../../../../../../lib/db";
 import { errorResponse } from "../../../../../../lib/errors";
 
@@ -26,8 +27,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     ...(parsed.data.note ? { note: parsed.data.note } : {}),
     ...(parsed.data.evidence_ids ? { evidenceIds: parsed.data.evidence_ids } : {}),
   };
-  const client = await database().connect();
+  let client: PoolClient | undefined;
   try {
+    client = await database().connect();
     await client.query("BEGIN");
     const task = await client.query(
       `SELECT id,incident_id FROM verification_tasks
@@ -72,9 +74,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await client.query("COMMIT");
     return NextResponse.json({ data: { task_id: id, status: "submitted" } });
   } catch {
-    await client.query("ROLLBACK");
+    await client?.query("ROLLBACK").catch(() => undefined);
     return errorResponse(503, "SERVICE_UNAVAILABLE", "Task response could not be saved.");
   } finally {
-    client.release();
+    client?.release();
   }
 }

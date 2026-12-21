@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import type { PoolClient } from "pg";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { actor } from "./authorization";
@@ -11,8 +12,11 @@ export type NoticeAction = "submit" | "approve" | "reject" | "queue" | "publish"
 
 function isDeliveryWorker(request: Request): boolean {
   const secret = process.env.DELIVERY_WORKER_SECRET;
-  const supplied = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  if (!secret || !supplied) return false;
+  if (!secret || secret.length < 32) return false;
+  const authHeader = request.headers.get("authorization");
+  if (!authHeader || !/^Bearer\s+/i.test(authHeader)) return false;
+  const supplied = authHeader.replace(/^Bearer\s+/i, "");
+  if (!supplied) return false;
   const expectedBuffer = Buffer.from(secret);
   const suppliedBuffer = Buffer.from(supplied);
   return expectedBuffer.length === suppliedBuffer.length && timingSafeEqual(expectedBuffer, suppliedBuffer);
@@ -33,8 +37,9 @@ export async function noticeAction(request: Request, id: string, action: NoticeA
     reason = input.data.reason;
   }
 
-  const client = await database().connect();
+  let client: PoolClient | undefined;
   try {
+    client = await database().connect();
     await client.query("BEGIN");
     const current = await client.query(
       `SELECT id,status,is_test,expires_at,target_user_ids,approved_by,approved_at
@@ -116,10 +121,10 @@ export async function noticeAction(request: Request, id: string, action: NoticeA
     await client.query("COMMIT");
     return NextResponse.json({ data: { ...update.rows[0], previous_status: notice.status } });
   } catch {
-    await client.query("ROLLBACK");
+    await client?.query("ROLLBACK").catch(() => {});
     return errorResponse(503, "SERVICE_UNAVAILABLE", "Notice action failed.");
   } finally {
-    client.release();
+    client?.release();
   }
 }
 

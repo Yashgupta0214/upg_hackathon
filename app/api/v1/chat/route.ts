@@ -10,6 +10,12 @@ const schema = z.object({
   language: z.string().trim().min(2).max(35).default("en-IN"),
 }).strict();
 
+const STOP_WORDS = new Set([
+  "what", "when", "where", "which", "should", "would", "could", "during", "about",
+  "there", "their", "have", "with", "from", "this", "that", "into", "your", "help",
+  "please", "how", "can", "are", "the", "and", "for", "not", "but", "you", "all",
+]);
+
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
@@ -53,14 +59,19 @@ export async function POST(request: Request) {
   }
 
   try {
-    const terms = question.split(/[^\p{L}\p{N}]+/u).filter((term) => term.length > 2).slice(0, 8);
+    const terms = Array.from(new Set(
+      question
+        .split(/[^\p{L}\p{N}]+/u)
+        .map((term) => term.toLowerCase())
+        .filter((term) => term.length > 2 && /^[\p{L}\p{N}]+$/u.test(term) && !STOP_WORDS.has(term)),
+    )).slice(0, 8);
     const result = await database().query(
       `SELECT id,title,body_md,source_name,source_url,reviewed_at
        FROM guidance_articles
        WHERE status='approved'
          AND ($1::text IS NULL OR hazard_type=$1)
          AND (language=$2 OR language='en-IN')
-         AND ($3::text[] IS NULL OR to_tsvector('simple',title||' '||body_md) @@ plainto_tsquery('simple',array_to_string($3,' ')))
+         AND ($3::text[] IS NULL OR to_tsvector('simple',title||' '||body_md) @@ to_tsquery('simple',array_to_string($3,' | ')))
        ORDER BY reviewed_at DESC NULLS LAST
        LIMIT 5`,
       [hazard ?? null, language, terms.length ? terms : null],

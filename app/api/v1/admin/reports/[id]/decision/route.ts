@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { actor } from "../../../../../../../lib/authorization";
@@ -27,8 +28,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!input.success) return errorResponse(400, "INVALID_DECISION", "Decision is invalid.");
   if (input.data.decision === "assign" && !input.data.assignee_id) return errorResponse(400, "ASSIGNEE_REQUIRED", "Assignment needs a verifier.");
 
-  const client = await database().connect();
+  let client: PoolClient | undefined;
   try {
+    client = await database().connect();
     await client.query("BEGIN");
     const report = await client.query<{
       id: string;
@@ -128,9 +130,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await client.query("COMMIT");
     return NextResponse.json({ data: { report_id: id, status, ...(notification ? { notification } : {}) } });
   } catch {
-    await client.query("ROLLBACK");
+    await client?.query("ROLLBACK").catch(() => undefined);
     return errorResponse(503, "SERVICE_UNAVAILABLE", "Decision could not be saved.");
   } finally {
-    client.release();
+    client?.release();
   }
 }

@@ -4,7 +4,8 @@ import { pollSource, sources } from './ingest.mjs';
 
 if (process.env.DEMO_MODE !== 'true') throw new Error('Set DEMO_MODE=true to run the fixture worker.');
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
-const intervalSeconds = Number(process.env.WORKER_POLL_SECONDS ?? 300);
+const rawPollSeconds = process.env.WORKER_POLL_SECONDS?.trim();
+const intervalSeconds = rawPollSeconds ? Number(rawPollSeconds) : 300;
 if (!Number.isInteger(intervalSeconds) || intervalSeconds < 10 || intervalSeconds > 86400) {
   throw new Error('WORKER_POLL_SECONDS must be an integer from 10 to 86400.');
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { actor } from "../../../../../../../lib/authorization";
+import type { PoolClient } from "pg";
 import { database } from "../../../../../../../lib/db";
 import { errorResponse } from "../../../../../../../lib/errors";
 
@@ -15,8 +16,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!z.string().uuid().safeParse(id).success) return errorResponse(400, "INVALID_ID", "Invalid task ID.");
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return errorResponse(400, "REASON_REQUIRED", "Provide a cancellation reason.");
-  const client = await database().connect();
+  let client: PoolClient | undefined;
   try {
+    client = await database().connect();
     await client.query("BEGIN");
     const result = await client.query(
       `UPDATE verification_tasks SET status='cancelled'
@@ -34,9 +36,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await client.query("COMMIT");
     return NextResponse.json({ data: { task_id: id, status: "cancelled" } });
   } catch {
-    await client.query("ROLLBACK");
+    await client?.query("ROLLBACK").catch(() => undefined);
     return errorResponse(503, "SERVICE_UNAVAILABLE", "Task could not be cancelled.");
   } finally {
-    client.release();
+    client?.release();
   }
 }

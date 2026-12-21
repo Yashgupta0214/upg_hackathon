@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { actor } from "../../../../../../lib/authorization";
+import type { PoolClient } from "pg";
 import { database } from "../../../../../../lib/db";
 import { errorResponse } from "../../../../../../lib/errors";
 
@@ -11,8 +12,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   if (!z.string().uuid().safeParse(id).success) return errorResponse(400, "INVALID_ID", "Invalid task ID.");
   if (!["verifier", "coordinator", "admin", "authority"].includes(user.role)) return errorResponse(403, "FORBIDDEN", "Verifier access required.");
-  const client = await database().connect();
+  let client: PoolClient | undefined;
   try {
+    client = await database().connect();
     await client.query("BEGIN");
     const result = await client.query(
       `UPDATE verification_tasks SET status='accepted'
@@ -29,9 +31,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await client.query("COMMIT");
     return NextResponse.json({ data: { task_id: id, status: "accepted" } });
   } catch {
-    await client.query("ROLLBACK");
+    await client?.query("ROLLBACK").catch(() => undefined);
     return errorResponse(503, "SERVICE_UNAVAILABLE", "Task acceptance audit could not be saved.");
   } finally {
-    client.release();
+    client?.release();
   }
 }

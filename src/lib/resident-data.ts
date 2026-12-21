@@ -6,7 +6,7 @@ type ApiResource = { id: string; name: string; resource_type: string; address?: 
 export type SafetyObservation = { metric: string; value_numeric?: number | null; value_text?: string | null; unit?: string | null; observed_at?: string | null; station?: string | null; source_url?: string | null; is_test?: boolean };
 export type MapFeature = { id?: string; geometry?: { type: string; coordinates: unknown }; properties?: { headline?: string; hazard_type?: string; severity?: string } };
 export type MapConfig = { tile_url: string; attribution: string; attribution_url: string };
-export type ApiDashboard = { alerts: Array<{ id: string; hazard_type?: string; headline?: string; instruction?: string | null; severity?: string; issued_at?: string | null; expires_at?: string | null }>; resources: ApiResource[]; observations: SafetyObservation[] };
+export type ApiDashboard = { alerts: Array<{ id: string; hazard_type?: string; headline?: string; instruction?: string | null; severity?: string; status?: string; source_url?: string | null; issued_at?: string | null; expires_at?: string | null }>; resources: ApiResource[]; observations: SafetyObservation[] };
 export type ResidentFeed = { alerts: DemoAlert[]; resources: DemoResource[]; apiConnected: boolean; observations: SafetyObservation[]; mapFeatures: MapFeature[]; mapConfig: MapConfig | null; mapCenter: { latitude: number; longitude: number }; cachedAt?: string };
 
 type SavedResidentFeed = Omit<ResidentFeed, "apiConnected" | "cachedAt"> & { version: 1; cachedAt: string };
@@ -61,24 +61,28 @@ export async function loadResidentData(areaKey: AreaKey): Promise<ResidentFeed> 
       hazard_type: nearby.hazard_type ?? "other",
       headline: nearby.headline ?? "Source notice",
       instruction: nearby.instruction,
-      status: "active",
+      status: nearby.status ?? "unknown",
+      source_url: nearby.source_url ?? null,
       issued_at: nearby.issued_at,
       expires_at: nearby.expires_at,
-    }).map((alert) => ({
-      id: alert.id,
-      title: alert.headline,
-      detail: alert.instruction || alert.description || "No additional instruction was provided by the source.",
-      area: areaKey === "delhi" ? "South Delhi" : "North Maharashtra",
-      category: "source" as const,
-      label: alert.hazard_type.replaceAll("_", " "),
-      source: alert.issuer || "Source attribution unavailable",
-      sourceUrl: alert.source_url || undefined,
-      updatedAt: formatDate(alert.updated_at || alert.issued_at),
-      issuedAt: formatDate(alert.issued_at),
-      expiresAt: formatDate(alert.expires_at),
-      guidance: alert.instruction || "Follow the original source instructions and check the expiry time.",
-      trust: alert.status === "test" || alert.status === "exercise" ? "demo" as const : "official" as const,
-    }));
+    }).map((alert) => {
+      const status = alert.status?.toLowerCase();
+      return {
+        id: alert.id,
+        title: alert.headline,
+        detail: alert.instruction || alert.description || "No additional instruction was provided by the source.",
+        area: areaKey === "delhi" ? "South Delhi" : "North Maharashtra",
+        category: "source" as const,
+        label: alert.hazard_type.replaceAll("_", " "),
+        source: alert.issuer || "Source attribution unavailable",
+        sourceUrl: alert.source_url || undefined,
+        updatedAt: formatDate(alert.updated_at || alert.issued_at),
+        issuedAt: formatDate(alert.issued_at),
+        expiresAt: formatDate(alert.expires_at),
+        guidance: alert.instruction || "Follow the original source instructions and check the expiry time.",
+        trust: status === "test" || status === "exercise" ? "demo" as const : status === "active" || status === "updated" ? "official" as const : "unverified" as const,
+      };
+    });
     const resources = dashboard.resources.map((resource) => ({
       id: resource.id,
       name: resource.name,
@@ -111,6 +115,6 @@ export async function loadAlertPage(): Promise<DemoAlert[]> {
     issuedAt: formatDate(alert.issued_at),
     expiresAt: formatDate(alert.expires_at),
     guidance: alert.instruction || "Follow the original source instructions.",
-    trust: alert.status === "test" || alert.status === "exercise" ? "demo" : "official",
+    trust: alert.status?.toLowerCase() === "test" || alert.status?.toLowerCase() === "exercise" ? "demo" : alert.status?.toLowerCase() === "active" || alert.status?.toLowerCase() === "updated" ? "official" : "unverified",
   }));
 }

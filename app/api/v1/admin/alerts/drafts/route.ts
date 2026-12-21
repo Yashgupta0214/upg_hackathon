@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { actor } from "../../../../../../lib/authorization";
+import type { PoolClient } from "pg";
 import { database } from "../../../../../../lib/db";
 import { errorResponse } from "../../../../../../lib/errors";
 
@@ -37,9 +38,9 @@ export async function POST(request: Request) {
   if (!["coordinator", "admin", "authority"].includes(user.role)) return errorResponse(403, "FORBIDDEN", "Coordinator access required.");
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return errorResponse(400, "INVALID_NOTICE", "Notice draft is invalid.");
-  const db = database();
-  const client = await db.connect();
+  let client: PoolClient | undefined;
   try {
+    client = await database().connect();
     await client.query("BEGIN");
     const notice = await client.query(
       `INSERT INTO notices(notice_type,language,title,body,alert_id,incident_id,expires_at,is_test,source_summary,target_user_ids,created_by,status)
@@ -59,9 +60,9 @@ export async function POST(request: Request) {
     await client.query("COMMIT");
     return NextResponse.json({ data: notice.rows[0] }, { status: 201 });
   } catch {
-    await client.query("ROLLBACK");
+    await client?.query("ROLLBACK").catch(() => undefined);
     return errorResponse(503, "SERVICE_UNAVAILABLE", "Notice draft could not be saved.");
   } finally {
-    client.release();
+    client?.release();
   }
 }

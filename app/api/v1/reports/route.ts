@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import type { PoolClient } from "pg";
 import { database } from "../../../../lib/db";
 import { errorResponse } from "../../../../lib/errors";
 import { rateBucket, reportToken, tokenHash } from "../../../../lib/report-security";
@@ -11,12 +12,15 @@ export async function POST(request: Request) {
   if (!z.string().uuid().safeParse(key).success) return errorResponse(400,"IDEMPOTENCY_KEY_REQUIRED","Provide a UUID Idempotency-Key.");
   const input = bodySchema.safeParse(await request.json().catch(()=>null));
   if (!input.success) return errorResponse(400,"INVALID_REPORT","Report data is invalid.");
-  const ip = request.headers.get("x-real-ip") ?? "127.0.0.1";
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  const forwardedIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = realIp || forwardedIp || "127.0.0.1";
   const bucketStart = new Date(Math.floor(Date.now()/3600000)*3600000).toISOString();
-  const rateKey = rateBucket(ip,"report");
-  const token = reportToken(key);
-  const db = database(); const client = await db.connect();
+  let client: PoolClient | undefined;
   try {
+    const rateKey = rateBucket(ip,"report");
+    const token = reportToken(key);
+    client = await database().connect();
     const rate = await client.query(`INSERT INTO api_rate_limits(bucket_key,bucket_start,hits) VALUES($1,$2,1) ON CONFLICT(bucket_key,bucket_start) DO UPDATE SET hits=api_rate_limits.hits+1 RETURNING hits`,[rateKey,bucketStart]);
     if (rate.rows[0].hits > 10) return errorResponse(429,"RATE_LIMITED","Too many reports from this connection. Try again later.");
     await client.query("BEGIN");
@@ -33,6 +37,6 @@ export async function POST(request: Request) {
     await client.query(`INSERT INTO audit_events(actor_type,action,entity_type,entity_id,after_state,request_id) VALUES('system','incident.reported','incident',$1,$2::jsonb,$3)`,[incident.rows[0].id,JSON.stringify({report_id:report.rows[0].id,verification_state:"unverified"}),createHash("sha256").update(key).digest("hex")]);
     await client.query("COMMIT");
     return NextResponse.json({data:{id:report.rows[0].id,status:report.rows[0].report_status},access_token:token},{status:201,headers:{"Cache-Control":"no-store"}});
-  } catch { await client.query("ROLLBACK"); return errorResponse(503,"SERVICE_UNAVAILABLE","Report submission is temporarily unavailable."); }
-  finally { client.release(); }
+  } catch { await client?.query("ROLLBACK").catch(() => undefined); return errorResponse(503,"SERVICE_UNAVAILABLE","Report submission is temporarily unavailable."); }
+  finally { client?.release(); }
 }

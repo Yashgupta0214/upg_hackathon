@@ -21,11 +21,11 @@ export async function GET(request: NextRequest) {
     const pool = database();
     const [alerts, resources, observations] = await Promise.all([
       pool.query(`SELECT id,hazard_type,headline,instruction,severity,issued_at,expires_at,
-                         alert_status AS status,source_url,ST_AsGeoJSON(geometry::geometry)::json AS geometry
+                         a.alert_status AS status,a.source_url,ST_AsGeoJSON(geometry::geometry)::json AS geometry
                   FROM alerts a WHERE ${publicFilter}
                     AND ST_DWithin(geometry,${center},$3)
                   ORDER BY issued_at DESC NULLS LAST LIMIT 50`, nearby),
-      pool.query(`SELECT id,name,resource_type,availability,last_verified_at,
+      pool.query(`SELECT id,name,resource_type,address,availability,last_verified_at,
                          ST_AsGeoJSON(geom::geometry)::json AS geometry
                   FROM resources WHERE is_active AND ST_DWithin(geom,${center},$3)
                   ORDER BY name LIMIT 50`, nearby),

@@ -46,7 +46,18 @@ export function ReportSheet({
     event.preventDefault();
     setError("");
     const formData = new FormData(event.currentTarget);
-    const observed = new Date(String(formData.get("observedAt")));
+    const description = String(formData.get("description") ?? "").trim();
+    if (description.length < 5) {
+      setError("Describe what you observed in at least 5 characters.");
+      return;
+    }
+    const observedRaw = String(formData.get("observedAt") ?? "");
+    const observed = new Date(observedRaw);
+    if (!observedRaw || Number.isNaN(observed.getTime())) {
+      setError("Enter a valid date and time for when this was observed.");
+      return;
+    }
+    const observedAt = observed.toISOString();
     const latitude = Number(formData.get("latitude"));
     const longitude = Number(formData.get("longitude"));
     if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
@@ -56,11 +67,11 @@ export function ReportSheet({
     try {
       const report = await saveReportLocally({
         category,
-        description: String(formData.get("description") ?? ""),
+        description,
         locationNote: String(formData.get("location") ?? "").trim(),
         latitude,
         longitude,
-        observedAt: observed.toISOString(),
+        observedAt,
       });
       const offline = !navigator.onLine;
       if (!offline) await syncQueuedReports();
@@ -161,6 +172,7 @@ export function ReportSheet({
                   autoComplete="off"
                   placeholder="Share the details that could help someone verify it…"
                   className="min-h-28 resize-y"
+                  minLength={5}
                   required
                 />
               </div>

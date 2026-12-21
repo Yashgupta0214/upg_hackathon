@@ -24,6 +24,7 @@ type Preferences = {
 };
 type Notification = { id: string; title: string; body: string; channel: string; status: string; created_at: string; delivered_at?: string | null };
 const defaults: Preferences = { preferred_language: "en-IN", web_push_enabled: false, sms_enabled: false, hazard_types: ["heatwave", "weather", "flood", "air_quality", "fire", "water_shortage", "traffic", "public_safety"], quiet_hours_start: null, quiet_hours_end: null };
+const normalizeQuietHour = (value: string | null | undefined) => (value ? value.slice(0, 5) : null);
 
 export function AccountPage() {
   const router = useRouter();
@@ -46,7 +47,15 @@ export function AccountPage() {
     ]).then(([user, prefs, notices]) => {
       if (!mounted) return;
       setProfile(user);
-      setPreferences({ ...defaults, ...prefs, hazard_types: prefs.hazard_types ?? defaults.hazard_types });
+      setPreferences({
+        ...defaults,
+        ...prefs,
+        web_push_enabled: prefs.web_push_enabled ?? false,
+        sms_enabled: prefs.sms_enabled ?? false,
+        hazard_types: prefs.hazard_types ?? defaults.hazard_types,
+        quiet_hours_start: normalizeQuietHour(prefs.quiet_hours_start),
+        quiet_hours_end: normalizeQuietHour(prefs.quiet_hours_end),
+      });
       setNotifications(notices);
     }).catch((cause: unknown) => {
       if (mounted) setError(cause instanceof Error ? cause.message : "Account could not be loaded.");
@@ -97,7 +106,12 @@ export function AccountPage() {
     event.preventDefault();
     setBusy(true); setError(""); setSaved(false);
     try {
-      await apiData("/api/v1/preferences", { method: "POST", body: JSON.stringify(preferences) });
+      const payload: Preferences = {
+        ...preferences,
+        quiet_hours_start: normalizeQuietHour(preferences.quiet_hours_start),
+        quiet_hours_end: normalizeQuietHour(preferences.quiet_hours_end),
+      };
+      await apiData("/api/v1/preferences", { method: "POST", body: JSON.stringify(payload) });
       const language = preferences.preferred_language.startsWith("hi") ? "hi" : preferences.preferred_language.startsWith("mr") ? "mr" : "en";
       saveLanguage(language);
       setSaved(true);
@@ -123,7 +137,7 @@ export function AccountPage() {
           <div className="space-y-2"><Label htmlFor="language">Language</Label><Select value={preferences.preferred_language} onValueChange={(value) => { if (value) setPreferences((current) => ({ ...current, preferred_language: value })); }}><SelectTrigger id="language" className="min-h-11 w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="en-IN">English</SelectItem><SelectItem value="hi-IN">हिन्दी</SelectItem><SelectItem value="mr-IN">मराठी</SelectItem></SelectContent></Select></div>
           <fieldset className="space-y-2"><legend className="text-sm font-medium">Hazards you want to follow</legend><div className="grid gap-2 sm:grid-cols-2">{[["heatwave", "Heat"], ["weather", "Severe weather"], ["flood", "Flooding"], ["air_quality", "Air quality"], ["fire", "Fire"], ["water_shortage", "Water supply"], ["traffic", "Traffic"], ["public_safety", "Public safety"]].map(([value, label]) => <label key={value} className="flex min-h-11 items-center gap-3 rounded-xl border border-border px-3 text-sm"><input type="checkbox" checked={preferences.hazard_types.includes(value)} onChange={(event) => setPreferences((current) => ({ ...current, hazard_types: event.target.checked ? [...current.hazard_types, value] : current.hazard_types.filter((item) => item !== value) }))} className="size-4 accent-[var(--primary)]" />{label}</label>)}</div></fieldset>
           <div className="grid gap-3 sm:grid-cols-2"><div className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border p-3 text-sm"><span>Browser alerts<small className="mt-1 block text-xs leading-5 text-muted-foreground">{pushSubscribed ? "This browser is subscribed to SafeSOS push." : "Enable alerts on this browser. Requires internet at delivery time."}</small></span><Button type="button" variant="outline" className="min-h-10 shrink-0" disabled={pushBusy} onClick={togglePush}>{pushBusy ? "Working…" : pushSubscribed ? "Turn off" : "Enable"}</Button></div><label className="flex min-h-12 items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={preferences.sms_enabled} onChange={(event) => setPreferences((current) => ({ ...current, sms_enabled: event.target.checked }))} /><span>SMS preference<small className="mt-1 block text-xs leading-5 text-muted-foreground">No SMS is sent until a provider is selected and configured.</small></span></label></div>
-          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="quiet-start">Quiet hours start</Label><Input id="quiet-start" type="time" value={preferences.quiet_hours_start ?? ""} onChange={(event) => setPreferences((current) => ({ ...current, quiet_hours_start: event.target.value || null }))} /></div><div className="space-y-2"><Label htmlFor="quiet-end">Quiet hours end</Label><Input id="quiet-end" type="time" value={preferences.quiet_hours_end ?? ""} onChange={(event) => setPreferences((current) => ({ ...current, quiet_hours_end: event.target.value || null }))} /></div></div>
+          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="quiet-start">Quiet hours start</Label><Input id="quiet-start" type="time" value={preferences.quiet_hours_start?.slice(0, 5) ?? ""} onChange={(event) => setPreferences((current) => ({ ...current, quiet_hours_start: event.target.value || null }))} /></div><div className="space-y-2"><Label htmlFor="quiet-end">Quiet hours end</Label><Input id="quiet-end" type="time" value={preferences.quiet_hours_end?.slice(0, 5) ?? ""} onChange={(event) => setPreferences((current) => ({ ...current, quiet_hours_end: event.target.value || null }))} /></div></div>
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}{saved ? <p role="status" className="text-sm text-emerald-800">Preferences saved to your account.</p> : null}<Button disabled={busy} className="min-h-11"><Save className="size-4" />{busy ? "Saving…" : "Save preferences"}</Button>
         </form></CardContent></Card>
 

@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Map,
   MapPin,
+  MessageCircle,
   MessageSquareWarning,
   PhoneCall,
   Search,
@@ -41,6 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { demoAreas, type AreaKey, type DemoAlert } from "@/lib/demo-data";
 import { translations, type Language } from "@/lib/translations";
 import { getLanguageServerSnapshot, getLanguageSnapshot, saveLanguage, subscribeToLanguage } from "@/lib/language-store";
@@ -129,6 +131,7 @@ function DashboardSearch({ value, onChange, placeholder }: { value: string; onCh
 export function Dashboard() {
   const [areaKey, setAreaKey] = useState<AreaKey>("delhi");
   const [reportOpen, setReportOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [selectedAlert, setSelectedAlert] = useState<DemoAlert | null>(null);
   const [activeHref, setActiveHref] = useState("#overview");
   const [searchQuery, setSearchQuery] = useState("");
@@ -208,6 +211,7 @@ export function Dashboard() {
           <div className="mt-8 px-3 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">{copy.operations}</div>
           <nav aria-label={copy.operations} className="mt-2 space-y-1">
             <Link href="/reports" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ClipboardList aria-hidden="true" className="size-4" />{copy.residentReports}</Link>
+            <button type="button" onClick={() => setChatOpen(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><MessageCircle aria-hidden="true" className="size-4 text-primary" />Ask SafeSOS</button>
             {profile && isVerifier(profile.role) ? <Link href="/verifier" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ShieldCheck aria-hidden="true" className="size-4" />{copy.verifierTasks}</Link> : null}
             {profile && isOperator(profile.role) ? <Link href="/admin" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><Activity aria-hidden="true" className="size-4" />{copy.reviewQueue}</Link> : null}
           </nav>
@@ -337,7 +341,9 @@ export function Dashboard() {
             </section>
 
             <DailyBriefingCard area={area} metrics={metrics} alertCount={alerts.length} title={copy.dailyBriefing} note={feed?.apiConnected ? "Template summary · source-labelled readings" : copy.dailyBriefingNote} />
-            <div className="mt-5"><GroundedHelp language={language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : "en-IN"} /></div>
+            <section id="assistant" aria-label="SafeSOS Safety Assistant" className="mt-5">
+              <GroundedHelp language={language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : "en-IN"} />
+            </section>
 
             <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,0.75fr)]">
               <MonitoringChart areaLabel={area.label} values={area.monitoringTrend} language={language} />
@@ -459,6 +465,25 @@ export function Dashboard() {
       </div>
       <ReportSheet open={reportOpen} onOpenChange={setReportOpen} areaLabel={area.label} language={language} />
       <AlertDetailSheet alert={selectedAlert} onOpenChange={(open) => { if (!open) setSelectedAlert(null); }} />
+      <button
+        type="button"
+        onClick={() => setChatOpen(true)}
+        aria-label="Open SafeSOS Safety Assistant"
+        className="fixed bottom-20 right-4 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring xl:bottom-6 xl:right-6"
+      >
+        <MessageCircle aria-hidden="true" className="size-5" />
+        <span>Ask SafeSOS</span>
+      </button>
+      <Sheet open={chatOpen} onOpenChange={setChatOpen}>
+        <SheetContent side="right" className="flex w-full flex-col gap-0 p-4 sm:max-w-md sm:p-5">
+          <SheetHeader className="sr-only">
+            <SheetTitle>SafeSOS Safety Assistant</SheetTitle>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 pt-6">
+            <GroundedHelp language={language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : "en-IN"} variant="drawer" />
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

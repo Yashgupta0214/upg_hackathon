@@ -113,7 +113,7 @@ export class OpenRouterResponsesSafetyAgent {
       agentName: "safesos_workflow_agent",
       triggerType: "workflow_request",
       inputRefs: evidence.map((item) => item.id),
-      modelProvider: "openai",
+      modelProvider: "openrouter",
       modelName: this.model,
       promptVersion: "safesos-workflow-v1",
       startedAt,
