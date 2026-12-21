@@ -1,6 +1,6 @@
-# Person 2: backend implementation status
+# SafeSOS backend implementation status
 
-This branch now contains the first usable backend foundation: three ordered SQL migrations, a PostGIS schema, Better Auth email/password sessions, server-side resident roles, read APIs, public report submission and scoped status tokens, verification tasks, coordinator decisions, notice approval and publication, audit records, and an in-app notification queue. High-impact notices require an authenticated coordinator/admin/authority; test notices cannot be published.
+The backend includes ordered SQL migrations, a PostGIS schema, Better Auth email/password sessions, server-side resident roles, read APIs, public report submission and scoped status tokens, verification tasks, coordinator decisions, notice approval and publication, audit records, and an in-app notification queue. High-impact notices require an authenticated coordinator/admin/authority; test notices cannot be delivered.
 
 ## Local setup
 
@@ -17,11 +17,11 @@ To make a trusted local user an admin, sign them up, then run `node --env-file=.
 
 ## API map
 
-The detailed operation list is in [`backend-api.yaml`](backend-api.yaml). Implemented areas include alerts, dashboard, map GeoJSON, public resource search/listing, approved guidance and grounded guidance lookup; authentication and `/me`; user preferences and notifications; report submission, scoped status and evidence; verifier task list/response; coordinator report decisions; notice draft, approve, publish and cancel; and admin source-health/audit views.
+The detailed operation list is in [`backend-api.yaml`](backend-api.yaml). Implemented areas include alerts, dashboard, map GeoJSON, public resource search/listing, approved guidance and grounded guidance lookup; authentication and `/me`; user preferences and notifications; report submission, scoped status and evidence; verifier task list, accept, submit, coordinator review/cancel; coordinator report decisions; and notice draft, submit, approve, reject, queue, delivery confirmation, and cancel; plus admin source-health/audit views.
 
 All protected routes resolve the Better Auth session and then the server-managed role link. User input cannot set roles. Reports are currently anonymous submissions with an HMAC-derived, idempotent access token, a 10-per-hour IP bucket, audit event and initial unverified incident. `x-real-ip` is used for the bucket; confirm Railway supplies this header before public deployment. Do not log or share report access tokens.
 
-Notice publication queues in-app deliveries only for explicit `target_user_ids`. Push and SMS provider delivery belongs to the notification worker integration and is not implemented here. Resource search matches the resources table; it is not a general geocoder. The chat endpoint retrieves approved text guidance and does not call a language model.
+The notice lifecycle is `draft → pending_approval → approved → queued → published`, with rejection/cancellation terminal paths. Delivery confirmation is restricted to `DELIVERY_WORKER_SECRET`; the service queues in-app delivery rows on the approved notice's transition to `queued`. Provider-backed push/SMS delivery and the worker that calls the confirmation route remain Person 4 integration work. Resource search matches the resources table; it is not a general geocoder. The chat endpoint retrieves approved text guidance and does not call a language model. Person 3's `packages/agent` policies are merged; wiring a live model, evidence retriever, and transactional repository adapter remains integration work.
 
 ## Verification and remaining work
 
@@ -33,6 +33,8 @@ The numbered SQL migration runner applies each file once under an advisory lock.
 
 ## Person 2 completion addendum
 
-The backend workstream includes a role-protected coordinator report queue at `GET /api/v1/admin/reports`, privileged report status access, an OpenAPI entry for each implemented route family (including auth and Railway health), and deterministic fictional demo records. Set `$env:DEMO_MODE="true"` in PowerShell before running `pnpm seed:demo`, and only against a local or isolated demo database. The seeded alerts are `test` status and are hidden from public alert, dashboard, and map responses unless the web service also has `DEMO_MODE=true`. Seed titles and resources say DEMO; their `example.test` source is intentionally nonfunctional.
+The backend workstream includes a role-protected coordinator report queue at `GET /api/v1/admin/reports`, privileged report status access, OpenAPI coverage for the implemented route families (including auth and Railway health), and deterministic fictional demo records. Set `$env:DEMO_MODE="true"` in PowerShell before running `pnpm seed:demo`, and only against a local or isolated demo database. The seeded alerts are `test` status and are hidden from public alert, dashboard, and map responses unless the web service also has `DEMO_MODE=true`. Seed titles and resources say DEMO; their `example.test` source is intentionally nonfunctional.
 
-The workstream is complete for this backend branch's defined implementation scope. It does not include provider-backed push/SMS, live source ingestion, deployment/production credentials, full security/privacy sign-off, RLS, retention jobs, or browser/worker integration owned by the other workstreams. Run these checks again after shared-branch merges.
+The Person 2 and Person 3 branches are merged on `main`. Migration `0004_agent_workflows.sql` adds the rejected notice state and coordinator task review fields. The API transitions now match the policy package's notice and human task lifecycle; the API requires delivery-worker authentication to mark a queued notice published.
+
+The backend branch scope and the Person 3 domain-policy merge are complete. This does not include provider-backed push/SMS, live source ingestion, deployment/production credentials, full security/privacy sign-off, RLS, retention jobs, or browser/worker integration owned by the other workstreams.

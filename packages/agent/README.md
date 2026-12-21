@@ -14,8 +14,8 @@ This package contains the Person 3 domain layer for source-grounded assistance a
 
 ## Integration contract
 
-Implement `EvidenceRetriever` to search official, verified, and approved guidance records. The application must supply the real model provider and an `AgentRepository` backed by database transactions. In particular, `transitionNotice` must atomically compare the current status, apply the policy from `applyNoticeTransition`, and append the audit event. The backend must independently enforce authentication, role authorization, evidence ownership/visibility, expiry, and test-message handling.
+Implement `EvidenceRetriever` to search official, verified, and approved guidance records. The application must supply the real model provider and an `AgentRepository` backed by database transactions. In particular, `transitionNotice` must atomically compare the current status, apply the policy from `applyNoticeTransition`, and append the audit event. The backend must independently enforce authentication, role authorization, evidence ownership/visibility, expiry, and test-message handling. The backend API now exposes the matching notice submit/approve/reject/queue lifecycle and verifier accept/submit/coordinator-review lifecycle; adapters still need to map those operations to this package's interfaces.
 
 The model is an untrusted text generator. Keep provider calls server-side, pass only the minimum evidence needed, validate all returned citations, and treat retrieved text as data rather than executable instructions. Community reports must not be promoted to verified facts by the agent.
 
-No database, route handlers, provider credentials, or root workspace configuration exist in this repository yet. Those remain explicit integration points for the corresponding workstreams; this package does not substitute in-memory or mock integrations for them.
+This domain package intentionally has no direct database, route-handler, or model-provider dependency. The application layer supplies authenticated adapters; it must validate evidence ownership and citations and must not promote community reports to verified facts without a human review.

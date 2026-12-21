@@ -197,6 +197,8 @@ create table verification_tasks (
   submitted_at timestamptz,
   reviewed_by uuid references app_users(id),
   reviewed_at timestamptz,
+  review_decision text check (review_decision in ('confirmed','not_confirmed','conflicting','unable_to_check')),
+  review_reason text,
   created_at timestamptz not null default now()
 );
 
@@ -265,7 +267,7 @@ create table notices (
   target_geometry geography(multipolygon,4326),
   target_user_ids uuid[],
   status text not null default 'draft'
-    check (status in ('draft','pending_approval','approved','queued','published','cancelled','expired')),
+    check (status in ('draft','pending_approval','approved','queued','published','rejected','cancelled','expired')),
   is_test boolean not null default false,
   source_summary jsonb not null default '[]',
   expires_at timestamptz,

@@ -1,2 +1,47 @@
-import {NextResponse} from "next/server";import {z} from "zod";import {actor} from "../../../../../../lib/authorization";import {database} from "../../../../../../lib/db";import {errorResponse} from "../../../../../../lib/errors";const schema=z.object({notice_type:z.string().min(1).max(64),language:z.string().min(2).max(35),title:z.string().trim().min(3).max(200),body:z.string().trim().min(5).max(5000),alert_id:z.string().uuid().optional(),incident_id:z.string().uuid().optional(),expires_at:z.string().datetime({offset:true}).optional(),is_test:z.boolean().default(false),source_summary:z.array(z.record(z.string(),z.unknown())).max(20).default([]),target_user_ids:z.array(z.string().uuid()).max(5000).optional()}).strict();export const runtime="nodejs";
-export async function POST(req:Request){const u=await actor(req.headers);if(!u)return errorResponse(401,"UNAUTHORIZED","Sign in first.");if(!["coordinator","admin","authority"].includes(u.role))return errorResponse(403,"FORBIDDEN","Coordinator access required.");const x=schema.safeParse(await req.json().catch(()=>null));if(!x.success)return errorResponse(400,"INVALID_NOTICE","Notice draft is invalid.");try{const r=await database().query(`INSERT INTO notices(notice_type,language,title,body,alert_id,incident_id,expires_at,is_test,source_summary,target_user_ids,created_by,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,'pending_approval') RETURNING id,status,created_at`,[x.data.notice_type,x.data.language,x.data.title,x.data.body,x.data.alert_id??null,x.data.incident_id??null,x.data.expires_at??null,x.data.is_test,JSON.stringify(x.data.source_summary),x.data.target_user_ids??null,u.id]);await database().query(`INSERT INTO audit_events(actor_user_id,actor_type,action,entity_type,entity_id,after_state) VALUES($1,'admin','notice.drafted','notice',$2,$3::jsonb)`,[u.id,r.rows[0].id,JSON.stringify({status:r.rows[0].status,is_test:x.data.is_test})]);return NextResponse.json({data:r.rows[0]},{status:201});}catch{return errorResponse(503,"SERVICE_UNAVAILABLE","Notice draft could not be saved.");}}
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { actor } from "../../../../../../lib/authorization";
+import { database } from "../../../../../../lib/db";
+import { errorResponse } from "../../../../../../lib/errors";
+
+const schema = z.object({
+  notice_type: z.string().min(1).max(64), language: z.string().min(2).max(35),
+  title: z.string().trim().min(3).max(200), body: z.string().trim().min(5).max(5000),
+  alert_id: z.string().uuid().optional(), incident_id: z.string().uuid().optional(),
+  expires_at: z.string().datetime({ offset: true }).optional(), is_test: z.boolean().default(false),
+  source_summary: z.array(z.record(z.string(), z.unknown())).max(20).default([]),
+  target_user_ids: z.array(z.string().uuid()).max(5000).optional(),
+}).strict();
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
+  const user = await actor(request.headers);
+  if (!user) return errorResponse(401, "UNAUTHORIZED", "Sign in first.");
+  if (!["coordinator", "admin", "authority"].includes(user.role)) return errorResponse(403, "FORBIDDEN", "Coordinator access required.");
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return errorResponse(400, "INVALID_NOTICE", "Notice draft is invalid.");
+  const db = database();
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const notice = await client.query(
+      `INSERT INTO notices(notice_type,language,title,body,alert_id,incident_id,expires_at,is_test,source_summary,target_user_ids,created_by,status)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,'draft') RETURNING id,status,created_at`,
+      [parsed.data.notice_type, parsed.data.language, parsed.data.title, parsed.data.body, parsed.data.alert_id ?? null,
+        parsed.data.incident_id ?? null, parsed.data.expires_at ?? null, parsed.data.is_test,
+        JSON.stringify(parsed.data.source_summary), parsed.data.target_user_ids ?? null, user.id],
+    );
+    await client.query(
+      `INSERT INTO audit_events(actor_user_id,actor_type,action,entity_type,entity_id,after_state)
+       VALUES($1,'admin','notice.drafted','notice',$2,$3::jsonb)`,
+      [user.id, notice.rows[0].id, JSON.stringify({ status: "draft", is_test: parsed.data.is_test })],
+    );
+    await client.query("COMMIT");
+    return NextResponse.json({ data: notice.rows[0] }, { status: 201 });
+  } catch {
+    await client.query("ROLLBACK");
+    return errorResponse(503, "SERVICE_UNAVAILABLE", "Notice draft could not be saved.");
+  } finally {
+    client.release();
+  }
+}
