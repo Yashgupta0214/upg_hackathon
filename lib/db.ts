@@ -16,8 +16,8 @@ export function database(): Pool {
     shared.safeSOSPool?.end().catch(() => {});
     const pool = new Pool({
       ...postgresConnectionOptions(url),
-      max: 5,
-      connectionTimeoutMillis: 10000,
+      max: 10,
+      connectionTimeoutMillis: 6000,
       idleTimeoutMillis: 30000,
     });
     pool.on("error", (err) => console.error("[db] idle pool error", err.message));

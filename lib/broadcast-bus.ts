@@ -15,6 +15,7 @@ type Listener = (event: BroadcastEvent) => void;
 const shared = globalThis as typeof globalThis & {
   safeSOSBroadcastListeners?: Set<Listener>;
   safeSOSBroadcastCache?: { expiresAt: number; items: BroadcastEvent[] };
+  safeSOSDashboardCache?: Map<string, unknown>;
 };
 
 function listeners(): Set<Listener> {
@@ -33,9 +34,11 @@ export function setCachedBroadcasts(items: BroadcastEvent[], ttlMs = 3_000): voi
 
 export function invalidateBroadcastCache(): void {
   shared.safeSOSBroadcastCache = undefined;
+  shared.safeSOSDashboardCache?.clear();
 }
 
 export function emitBroadcast(event: BroadcastEvent): void {
+  shared.safeSOSDashboardCache?.clear();
   const current = shared.safeSOSBroadcastCache?.items ?? [];
   const next = [event, ...current.filter((item) => item.notice_id !== event.notice_id)].slice(0, 20);
   shared.safeSOSBroadcastCache = { expiresAt: Date.now() + 3_000, items: next };

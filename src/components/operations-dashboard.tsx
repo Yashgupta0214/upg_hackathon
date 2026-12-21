@@ -90,7 +90,16 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
     setError("");
     try {
       await apiData(path, { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      await load();
+      const decisionMatch = /^\/api\/v1\/admin\/reports\/([^/]+)\/decision$/.exec(path);
+      const decision = body && typeof body === "object" && "decision" in body ? (body as { decision?: unknown }).decision : undefined;
+      if (decisionMatch && (decision === "verify" || decision === "reject")) {
+        const reportId = decisionMatch[1];
+        const nextStatus = decision === "verify" ? "verified" : "rejected";
+        setReports((current) => current.map((report) => (report.id === reportId ? { ...report, report_status: nextStatus } : report)));
+        void load();
+      } else {
+        await load();
+      }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "The action could not be saved.";
       setError(message);
@@ -100,11 +109,12 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
 
   async function removeNotice(id: string) {
     setError("");
+    setNotices((current) => current.map((notice) => (notice.id === id ? { ...notice, status: "cancelled" } : notice)));
     try {
       await apiData(`/api/v1/admin/alerts/${id}`, { method: "DELETE" });
-      await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not remove notice.");
+      await load();
     }
   }
 
@@ -209,7 +219,7 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
           {error ? <p role="alert" className="mb-4 break-words rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p> : null}
           {isAdmin && (profile.role === "admin" || profile.role === "authority") ? <Link href="/admin/source-health" className="mb-4 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">View detailed source health</Link> : null}
           {isAdmin ? <>
-            <LiveBuzzerPanel onSent={load} />
+            <LiveBuzzerPanel onSent={() => { void load(); }} />
             <div className="mt-5 grid gap-3 sm:grid-cols-3"><Metric label="Reports needing review" value={reports.filter((item) => ["submitted", "under_review"].includes(item.report_status)).length} note="Unverified community submissions" /><Metric label="Verifier results" value={tasks.length} note="Awaiting coordinator review" /><Metric label="Notices" value={notices.length} note="Tracked through approval and queue" /></div>
             <nav aria-label="Review desk sections" className="mt-5 grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-4">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => setSection(id)} aria-current={section === id ? "page" : undefined} className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium ${section === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><Icon className="size-4" />{label}</button>)}</nav>
             {section === "reports" ? <section className="mt-5"><h2 className="sr-only">Community reports</h2><div className="grid gap-4 xl:grid-cols-2">{reports.map((report) => <ReportReviewCard key={report.id} report={report} verifiers={verifiers} onDecision={(body) => postOrThrow(`/api/v1/admin/reports/${report.id}/decision`, body)} />)}{reports.length === 0 ? <Empty title="No community reports" note="New submissions will appear here for human review." /> : null}</div></section> : null}
@@ -231,7 +241,7 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
   );
 }
 
-function LiveBuzzerPanel({ onSent }: { onSent: () => Promise<void> }) {
+function LiveBuzzerPanel({ onSent }: { onSent: () => void | Promise<void> }) {
   const [title, setTitle] = useState("");
   const [hazardType, setHazardType] = useState("fire");
   const [severity, setSeverity] = useState("critical");
@@ -272,7 +282,7 @@ function LiveBuzzerPanel({ onSent }: { onSent: () => Promise<void> }) {
       setArea("");
       setMessage("");
       setSourceUrl("");
-      await onSent();
+      void onSent();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not trigger live buzzer.");
     } finally {

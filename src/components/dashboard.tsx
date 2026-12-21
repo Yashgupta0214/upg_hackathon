@@ -197,7 +197,7 @@ export function Dashboard() {
     refresh();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") refresh();
-    }, 15_000);
+    }, 5_000);
     return () => {
       active = false;
       window.clearInterval(timer);

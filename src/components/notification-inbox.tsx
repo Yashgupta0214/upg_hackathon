@@ -218,6 +218,13 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       }
       previousIds.current = seen;
 
+      if (freshItems.length > 0 && allowBuzz) {
+        if (soundEnabled.current) void buzz();
+        if (deviceAlertsEnabled.current || ("Notification" in window && window.Notification.permission === "granted")) {
+          for (const item of freshItems) void showDeviceNotification(item);
+        }
+      }
+
       setItems((current) => {
         const byNotice = new Map<string, Notification>();
         for (const item of dedupedIncoming.values()) {
@@ -230,16 +237,12 @@ export function NotificationInbox({ userId }: { userId?: string }) {
           (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
         );
       });
-
-      if (freshItems.length > 0 && allowBuzz) {
-        if (soundEnabled.current) void buzz();
-        if (deviceAlertsEnabled.current || ("Notification" in window && window.Notification.permission === "granted")) {
-          for (const item of freshItems) void showDeviceNotification(item);
-        }
-      }
     };
 
+    let inFlight = false;
     const refresh = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const [broadcastResult, personalResult] = await Promise.allSettled([
           apiData<Notification[]>("/api/v1/broadcasts"),
@@ -258,12 +261,17 @@ export function NotificationInbox({ userId }: { userId?: string }) {
             : "");
       } catch {
         if (active) setMessage("Notifications could not be refreshed. Check your connection and try again.");
+      } finally {
+        inFlight = false;
       }
     };
 
     let stream: EventSource | null = null;
-    if (typeof EventSource !== "undefined") {
+    let reconnectTimer: number | null = null;
+    const connectStream = () => {
+      if (!active || typeof EventSource === "undefined") return;
       try {
+        stream?.close();
         stream = new EventSource("/api/v1/broadcasts/stream");
         stream.onmessage = (event) => {
           if (!active || typeof event.data !== "string" || !event.data) return;
@@ -274,16 +282,30 @@ export function NotificationInbox({ userId }: { userId?: string }) {
             }
           } catch { /* Ignore non-JSON keepalive or malformed stream frames. */ }
         };
+        stream.onerror = () => {
+          stream?.close();
+          stream = null;
+          if (!active || reconnectTimer !== null) return;
+          reconnectTimer = window.setTimeout(() => {
+            reconnectTimer = null;
+            connectStream();
+          }, 1_500);
+        };
       } catch {
         /* Fallback polling keeps alerts live if EventSource fails to open. */
       }
-    }
+    };
+    connectStream();
 
     void refresh();
-    const timer = window.setInterval(() => { void refresh(); }, 2_000);
+    const timer = window.setInterval(() => { void refresh(); }, 1_000);
     return () => {
       active = false;
       window.clearInterval(timer);
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       stream?.close();
     };
   }, [buzz, showDeviceNotification, userId]);

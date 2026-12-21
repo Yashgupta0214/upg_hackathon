@@ -20,8 +20,11 @@ type NearbyResource = {
 };
 
 const CACHE_TTL_MS = 10 * 60 * 1_000;
+const LIVE_CONDITIONS_CACHE_TTL_MS = 2 * 60 * 1_000;
+const MAX_LIVE_CONDITIONS_CACHE_ENTRIES = 100;
 const cacheStore = globalThis as typeof globalThis & {
   safeSOSNearbyCache?: Map<string, { expiresAt: number; resources: NearbyResource[] }>;
+  safeSOSLiveConditionsCache?: Map<string, { expiresAt: number; data: unknown }>;
 };
 
 function weatherLabel(code: number | null | undefined): string {
@@ -48,7 +51,7 @@ function aqiBand(aqi: number | null | undefined): string {
   return "Hazardous";
 }
 
-async function fetchJson<T>(url: string, headers?: Record<string, string>, timeoutMs = 7000): Promise<T | null> {
+async function fetchJson<T>(url: string, headers?: Record<string, string>, timeoutMs = 4000): Promise<T | null> {
   try {
     const response = await fetch(url, {
       headers: { Accept: "application/json", ...headers },
@@ -88,7 +91,7 @@ async function fetchNearbyResources(lat: number, lon: number): Promise<NearbyRes
   const results = await Promise.all(
     queries.map(async ({ term, type }) => {
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(term)}&viewbox=${viewbox}&bounded=1&limit=4`;
-      const rows = (await fetchJson<NominatimItem[]>(url, headers, 6000)) ?? [];
+      const rows = (await fetchJson<NominatimItem[]>(url, headers, 4000)) ?? [];
       return rows
         .map((item): NearbyResource | null => {
           const name = item.name?.trim();
@@ -131,6 +134,14 @@ export async function GET(request: NextRequest) {
   const parsed = querySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return errorResponse(400, "INVALID_QUERY", "Provide valid lat and lon.");
   const { lat, lon } = parsed.data;
+  const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const liveCache = (cacheStore.safeSOSLiveConditionsCache ??= new Map());
+  const cached = liveCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return NextResponse.json({ data: cached.data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (cached) liveCache.delete(cacheKey);
+
   const latStr = lat.toFixed(4);
   const lonStr = lon.toFixed(4);
 
@@ -212,45 +223,52 @@ export async function GET(request: NextRequest) {
   const currentAqi = typeof aqi?.current?.us_aqi === "number" ? Math.round(aqi.current.us_aqi) : null;
   const temp = typeof weather?.current?.temperature_2m === "number" ? Math.round(weather.current.temperature_2m) : null;
 
-  return NextResponse.json(
-    {
-      data: {
-        location: {
-          latitude: lat,
-          longitude: lon,
-          label: locationLabel,
-          locality,
-          region,
-          source: geo ? "OpenStreetMap Nominatim" : null,
-        },
-        weather: weather?.current
-          ? {
-              temperature_c: temp,
-              feels_like_c: typeof weather.current.apparent_temperature === "number" ? Math.round(weather.current.apparent_temperature) : null,
-              humidity_pct: typeof weather.current.relative_humidity_2m === "number" ? Math.round(weather.current.relative_humidity_2m) : null,
-              wind_kmh: typeof weather.current.wind_speed_10m === "number" ? Math.round(weather.current.wind_speed_10m) : null,
-              condition: weatherLabel(weather.current.weather_code),
-              observed_at: weather.current.time ?? null,
-              source: "Open-Meteo Weather",
-              source_url: "https://open-meteo.com/",
-            }
-          : null,
-        air_quality: aqi?.current
-          ? {
-              us_aqi: currentAqi,
-              band: aqiBand(currentAqi),
-              pm2_5: typeof aqi.current.pm2_5 === "number" ? Number(aqi.current.pm2_5.toFixed(1)) : null,
-              pm10: typeof aqi.current.pm10 === "number" ? Number(aqi.current.pm10.toFixed(1)) : null,
-              observed_at: aqi.current.time ?? null,
-              source: "Open-Meteo Air Quality",
-              source_url: "https://open-meteo.com/en/docs/air-quality-api",
-              trend: aqiTrend,
-            }
-          : null,
-        nearby_resources: nearbyResources,
-        fetched_at: new Date().toISOString(),
-      },
+  const data = {
+    location: {
+      latitude: lat,
+      longitude: lon,
+      label: locationLabel,
+      locality,
+      region,
+      source: geo ? "OpenStreetMap Nominatim" : null,
     },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+    weather: weather?.current
+      ? {
+          temperature_c: temp,
+          feels_like_c: typeof weather.current.apparent_temperature === "number" ? Math.round(weather.current.apparent_temperature) : null,
+          humidity_pct: typeof weather.current.relative_humidity_2m === "number" ? Math.round(weather.current.relative_humidity_2m) : null,
+          wind_kmh: typeof weather.current.wind_speed_10m === "number" ? Math.round(weather.current.wind_speed_10m) : null,
+          condition: weatherLabel(weather.current.weather_code),
+          observed_at: weather.current.time ?? null,
+          source: "Open-Meteo Weather",
+          source_url: "https://open-meteo.com/",
+        }
+      : null,
+    air_quality: aqi?.current
+      ? {
+          us_aqi: currentAqi,
+          band: aqiBand(currentAqi),
+          pm2_5: typeof aqi.current.pm2_5 === "number" ? Number(aqi.current.pm2_5.toFixed(1)) : null,
+          pm10: typeof aqi.current.pm10 === "number" ? Number(aqi.current.pm10.toFixed(1)) : null,
+          observed_at: aqi.current.time ?? null,
+          source: "Open-Meteo Air Quality",
+          source_url: "https://open-meteo.com/en/docs/air-quality-api",
+          trend: aqiTrend,
+        }
+      : null,
+    nearby_resources: nearbyResources,
+    fetched_at: new Date().toISOString(),
+  };
+
+  if (weather || aqi || geo || nearbyResources.length > 0) {
+    liveCache.delete(cacheKey);
+    while (liveCache.size >= MAX_LIVE_CONDITIONS_CACHE_ENTRIES) {
+      const oldestKey = liveCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      liveCache.delete(oldestKey);
+    }
+    liveCache.set(cacheKey, { expiresAt: Date.now() + LIVE_CONDITIONS_CACHE_TTL_MS, data });
+  }
+
+  return NextResponse.json({ data }, { headers: { "Cache-Control": "no-store" } });
 }

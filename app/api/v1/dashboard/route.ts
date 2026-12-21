@@ -10,12 +10,25 @@ const query = z.object({
   radius_m: z.coerce.number().min(100).max(50000).default(5000),
 });
 const center = "ST_SetSRID(ST_MakePoint($1,$2),4326)::geography";
+const DASHBOARD_CACHE_TTL_MS = 3_000;
+const MAX_DASHBOARD_CACHE_ENTRIES = 100;
+const cacheStore = globalThis as typeof globalThis & {
+  safeSOSDashboardCache?: Map<string, { expiresAt: number; data: unknown }>;
+};
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   const parsed = query.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return errorResponse(400, "INVALID_QUERY", "Provide valid lat and lon.");
   const { lat, lon, radius_m } = parsed.data;
+  const demoMode = process.env.DEMO_MODE === "true";
+  const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)},${radius_m},${demoMode}`;
+  const cache = (cacheStore.safeSOSDashboardCache ??= new Map());
+  const cached = cache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return NextResponse.json({ data: cached.data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (cached) cache.delete(cacheKey);
   const nearby = [lon, lat, radius_m];
   try {
     const pool = database();
@@ -38,7 +51,7 @@ export async function GET(request: NextRequest) {
                   WHERE ST_DWithin(o.location,${center},$3)
                     AND ($4::boolean OR o.metadata->>'demo' IS DISTINCT FROM 'true')
                   ORDER BY o.metric,o.observed_at DESC,o.id LIMIT 30`, [
-        ...nearby, process.env.DEMO_MODE === "true",
+        ...nearby, demoMode,
       ]),
       pool.query(`SELECT r.id, r.category, r.description, r.submitted_at, r.observed_at,
                          i.title AS headline, i.verification_state, i.verified_at,
@@ -57,17 +70,23 @@ export async function GET(request: NextRequest) {
                   ORDER BY COALESCE(published_at, approved_at, created_at) DESC
                   LIMIT 20`),
     ]);
-    return NextResponse.json({
-      data: {
-        alerts: alerts.rows,
-        resources: resources.rows,
-        observations: observations.rows,
-        verified_reports: verifiedReports.rows,
-        broadcasts: broadcasts.rows,
-        center: { latitude: lat, longitude: lon },
-        radius_m,
-      },
-    }, { headers: { "Cache-Control": "no-store" } });
+    const data = {
+      alerts: alerts.rows,
+      resources: resources.rows,
+      observations: observations.rows,
+      verified_reports: verifiedReports.rows,
+      broadcasts: broadcasts.rows,
+      center: { latitude: lat, longitude: lon },
+      radius_m,
+    };
+    cache.delete(cacheKey);
+    while (cache.size >= MAX_DASHBOARD_CACHE_ENTRIES) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      cache.delete(oldestKey);
+    }
+    cache.set(cacheKey, { expiresAt: Date.now() + DASHBOARD_CACHE_TTL_MS, data });
+    return NextResponse.json({ data }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return errorResponse(503, "SERVICE_UNAVAILABLE", "Dashboard unavailable.");
   }
