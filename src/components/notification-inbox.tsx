@@ -44,6 +44,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   const [readIds, setReadIds] = useState<string[]>([]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const previousIds = useRef<Set<string> | null>(null);
+  const dismissedIdsRef = useRef<Set<string>>(new Set());
   const buzzerAudio = useRef<HTMLAudioElement | null>(null);
   const soundEnabled = useRef(false);
   const deviceAlertsEnabled = useRef(false);
@@ -179,11 +180,59 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     const readKey = `safesos-alert-read:${userId ?? "public"}`;
     const dismissedKey = `safesos-alert-dismissed:${userId ?? "public"}`;
     try {
-      setReadIds(JSON.parse(window.localStorage.getItem(readKey) ?? "[]") as string[]);
-      setDismissedIds(JSON.parse(window.localStorage.getItem(dismissedKey) ?? "[]") as string[]);
+      const savedRead = JSON.parse(window.localStorage.getItem(readKey) ?? "[]") as string[];
+      const savedDismissed = JSON.parse(window.localStorage.getItem(dismissedKey) ?? "[]") as string[];
+      setReadIds(savedRead);
+      setDismissedIds(savedDismissed);
+      dismissedIdsRef.current = new Set(savedDismissed);
     } catch { /* Keep preferences in memory when storage is unavailable. */ }
 
     let active = true;
+    let initialLoaded = false;
+
+    const handleIncomingItems = (incoming: Notification[], allowBuzz: boolean) => {
+      if (!active || incoming.length === 0) return;
+      const dedupedIncoming = new Map<string, Notification>();
+      for (const item of incoming) {
+        if (item && typeof item.notice_id === "string" && !dedupedIncoming.has(item.notice_id)) {
+          dedupedIncoming.set(item.notice_id, item);
+        }
+      }
+      if (dedupedIncoming.size === 0) return;
+
+      const seen = previousIds.current ?? new Set<string>();
+      const freshItems: Notification[] = [];
+      for (const item of dedupedIncoming.values()) {
+        if (!seen.has(item.notice_id)) {
+          seen.add(item.notice_id);
+          if (allowBuzz && !dismissedIdsRef.current.has(item.notice_id)) {
+            freshItems.push(item);
+          }
+        }
+      }
+      previousIds.current = seen;
+
+      setItems((current) => {
+        const byNotice = new Map<string, Notification>();
+        for (const item of dedupedIncoming.values()) {
+          byNotice.set(item.notice_id, item);
+        }
+        for (const item of current) {
+          if (!byNotice.has(item.notice_id)) byNotice.set(item.notice_id, item);
+        }
+        return Array.from(byNotice.values()).sort(
+          (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
+        );
+      });
+
+      if (freshItems.length > 0 && allowBuzz) {
+        if (soundEnabled.current) void buzz();
+        if (deviceAlertsEnabled.current || ("Notification" in window && window.Notification.permission === "granted")) {
+          for (const item of freshItems) void showDeviceNotification(item);
+        }
+      }
+    };
+
     const refresh = async () => {
       try {
         const [broadcastResult, personalResult] = await Promise.allSettled([
@@ -193,21 +242,9 @@ export function NotificationInbox({ userId }: { userId?: string }) {
         if (!active) return;
         const broadcasts = broadcastResult.status === "fulfilled" ? broadcastResult.value : [];
         const personal = personalResult.status === "fulfilled" ? personalResult.value : [];
-        const byNotice = new Map<string, Notification>();
-        for (const item of [...personal, ...broadcasts]) {
-          if (!byNotice.has(item.notice_id)) byNotice.set(item.notice_id, item);
-        }
-        const next = Array.from(byNotice.values()).sort(
-          (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
-        );
-        const nextIds = new Set(next.map((item) => item.notice_id));
-        const freshItems = previousIds.current === null ? [] : next.filter((item) => !previousIds.current?.has(item.notice_id));
-        if (freshItems.length > 0 && soundEnabled.current) void buzz();
-        if (deviceAlertsEnabled.current) {
-          for (const item of freshItems) void showDeviceNotification(item);
-        }
-        previousIds.current = nextIds;
-        setItems(next);
+        const allowBuzz = initialLoaded;
+        initialLoaded = true;
+        handleIncomingItems([...personal, ...broadcasts], allowBuzz);
         setMessage(broadcastResult.status === "rejected"
           ? "Live broadcasts could not refresh. Check your connection or try again shortly."
           : userId && personalResult.status === "rejected"
@@ -217,9 +254,32 @@ export function NotificationInbox({ userId }: { userId?: string }) {
         if (active) setMessage("Notifications could not be refreshed. Check your connection and try again.");
       }
     };
+
+    let stream: EventSource | null = null;
+    if (typeof EventSource !== "undefined") {
+      try {
+        stream = new EventSource("/api/v1/broadcasts/stream");
+        stream.onmessage = (event) => {
+          if (!active || typeof event.data !== "string" || !event.data) return;
+          try {
+            const item = JSON.parse(event.data) as Notification;
+            if (item && typeof item === "object" && typeof item.notice_id === "string") {
+              handleIncomingItems([item], true);
+            }
+          } catch { /* Ignore non-JSON keepalive or malformed stream frames. */ }
+        };
+      } catch {
+        /* Fallback polling keeps alerts live if EventSource fails to open. */
+      }
+    }
+
     void refresh();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 5_000);
-    return () => { active = false; window.clearInterval(timer); };
+    const timer = window.setInterval(() => { void refresh(); }, 2_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      stream?.close();
+    };
   }, [buzz, showDeviceNotification, userId]);
 
   async function enableDeviceAlerts() {
@@ -305,12 +365,14 @@ export function NotificationInbox({ userId }: { userId?: string }) {
 
   function dismissAlert(noticeId: string) {
     const next = [...new Set([...dismissedIds, noticeId])];
+    dismissedIdsRef.current = new Set(next);
     setDismissedIds(next);
     try { window.localStorage.setItem(`safesos-alert-dismissed:${userId ?? "public"}`, JSON.stringify(next)); } catch { /* Keep the current view responsive. */ }
   }
 
   function clearAllAlerts() {
     const next = [...new Set([...dismissedIds, ...items.map((item) => item.notice_id)])];
+    dismissedIdsRef.current = new Set(next);
     setDismissedIds(next);
     try { window.localStorage.setItem(`safesos-alert-dismissed:${userId ?? "public"}`, JSON.stringify(next)); } catch { /* Keep the current view responsive. */ }
   }
@@ -324,7 +386,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><BellRing aria-hidden="true" className="size-5" /></span>
-            <div><h2 className="font-semibold">Live safety alerts</h2><p className="text-xs text-muted-foreground">{unread} unread · live broadcast check every 5 seconds (no login needed)</p></div>
+            <div><h2 className="font-semibold">Live safety alerts</h2><p className="text-xs text-muted-foreground">{unread} unread · instant live alerts (&lt;1s) (no login needed)</p></div>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant={deviceAlertsOn ? "secondary" : "default"} className="min-h-11" onClick={() => { void enableDeviceAlerts(); }} aria-pressed={deviceAlertsOn}>

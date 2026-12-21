@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { actor } from "../../../../../../../lib/authorization";
+import { emitBroadcast, type BroadcastEvent } from "../../../../../../../lib/broadcast-bus";
 import { database } from "../../../../../../../lib/db";
 import { errorResponse } from "../../../../../../../lib/errors";
 import { sendPushToAll } from "../../../../../../../lib/web-push";
@@ -94,6 +95,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
 
     let notification: { noticeId: string; recipients: number; pushRecipients: number } | undefined;
+    let broadcastEvent: BroadcastEvent | undefined;
     if (input.data.decision === "assign") {
       await client.query(
         `INSERT INTO verification_tasks(incident_id,assigned_to,created_by,task_type,prompt,status)
@@ -122,14 +124,32 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const longitude = Number(current.longitude).toFixed(3);
       const title = headline ?? `${category} report verified`;
       const body = `${category} community report approved by a Surakshit SOS administrator.\n\nWhat happened: ${current.description}\n\nApproximate location: ${latitude}, ${longitude}\nObserved at: ${observedAt}\n\nThis is an admin-reviewed community report, not an official agency warning. Open the linked report for details and follow official instructions.`;
-      const notice = await client.query<{ id: string }>(
+      const sourceSummary = [{ title: "View verified Surakshit SOS report", source_url: reportUrl }];
+      const notice = await client.query<{ id: string; created_at: Date | string; expires_at: Date | string | null }>(
         `INSERT INTO notices(
            incident_id,notice_type,language,title,body,target_user_ids,status,is_test,source_summary,
            created_by,approved_by,approved_at,published_at
          ) VALUES($1,'verified_community_report','en-IN',$2,$3,$4,'published',false,$5::jsonb,$6,$6,now(),now())
-         RETURNING id`,
-        [current.incident_id, title, body, residentIds, JSON.stringify([{ title: "View verified Surakshit SOS report", source_url: reportUrl }]), user.id],
+         RETURNING id, created_at, expires_at`,
+        [current.incident_id, title, body, residentIds, JSON.stringify(sourceSummary), user.id],
       );
+      broadcastEvent = {
+        id: notice.rows[0].id,
+        notice_id: notice.rows[0].id,
+        status: "published",
+        created_at:
+          notice.rows[0].created_at instanceof Date
+            ? notice.rows[0].created_at.toISOString()
+            : notice.rows[0].created_at,
+        title,
+        body,
+        language: "en-IN",
+        expires_at:
+          notice.rows[0].expires_at instanceof Date
+            ? notice.rows[0].expires_at.toISOString()
+            : notice.rows[0].expires_at ?? null,
+        source_summary: sourceSummary,
+      };
       await client.query(
         `INSERT INTO notification_deliveries(notice_id,user_id,channel,idempotency_key,status,delivered_at)
          SELECT $1::uuid,u.id,'in_app',$1::text||':'||u.id::text||':in_app','delivered',now()
@@ -170,6 +190,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
     await client.query("COMMIT");
     if (notification && headline) {
+      if (broadcastEvent) {
+        emitBroadcast(broadcastEvent);
+      }
       const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
       const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
       const publicOrigin =

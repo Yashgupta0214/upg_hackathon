@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { emitBroadcast, type BroadcastEvent } from "../../../../../lib/broadcast-bus";
 import { database } from "../../../../../lib/db";
 import { errorResponse } from "../../../../../lib/errors";
 import { sendPushToAll } from "../../../../../lib/web-push";
@@ -158,6 +159,7 @@ export async function POST(request: Request) {
     const reportId = report.rows[0].id;
 
     let noticeId: string | null = null;
+    let broadcastEvent: BroadcastEvent | null = null;
     if (alert_all) {
       const linkUrl = source_url || `${publicOrigin}/reports/${reportId}`;
       const linkTitle = source_url ? "Open official / reference link" : "Open verified report";
@@ -187,7 +189,8 @@ export async function POST(request: Request) {
           WHERE is_active`,
       );
 
-      const notice = await client.query<{ id: string }>(
+      const sourceSummary = [{ title: linkTitle, source_url: linkUrl }];
+      const notice = await client.query<{ id: string; created_at: Date | string; expires_at: Date | string | null }>(
         `INSERT INTO notices(
            incident_id, notice_type, language, title, body, target_user_ids, status, is_test,
            source_summary, expires_at, created_by, approved_by, approved_at, published_at
@@ -195,17 +198,34 @@ export async function POST(request: Request) {
            $1, 'emergency_buzzer', 'en-IN', $2, $3, $4, 'published', false,
            $5::jsonb, now() + interval '24 hours', $6, $6, now(), now()
          )
-         RETURNING id`,
+         RETURNING id, created_at, expires_at`,
         [
           incidentId,
           fullTitle,
           body,
           recipients.rows[0].ids,
-          JSON.stringify([{ title: linkTitle, source_url: linkUrl }]),
+          JSON.stringify(sourceSummary),
           user.id,
         ],
       );
       noticeId = notice.rows[0].id;
+      broadcastEvent = {
+        id: notice.rows[0].id,
+        notice_id: notice.rows[0].id,
+        status: "published",
+        created_at:
+          notice.rows[0].created_at instanceof Date
+            ? notice.rows[0].created_at.toISOString()
+            : notice.rows[0].created_at,
+        title: fullTitle,
+        body,
+        language: "en-IN",
+        expires_at:
+          notice.rows[0].expires_at instanceof Date
+            ? notice.rows[0].expires_at.toISOString()
+            : notice.rows[0].expires_at ?? null,
+        source_summary: sourceSummary,
+      };
 
       if (recipients.rows[0].count > 0) {
         await client.query(
@@ -244,6 +264,9 @@ export async function POST(request: Request) {
 
     await client.query("COMMIT");
     if (alert_all && noticeId) {
+      if (broadcastEvent) {
+        emitBroadcast(broadcastEvent);
+      }
       await sendPushToAll({
         title: fullTitle,
         body: description.slice(0, 200),

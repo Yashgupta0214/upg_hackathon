@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { actor } from "../../../../../lib/authorization";
+import { emitBroadcast } from "../../../../../lib/broadcast-bus";
 import { database } from "../../../../../lib/db";
 import { errorResponse } from "../../../../../lib/errors";
 import { sendPushToAll } from "../../../../../lib/web-push";
@@ -86,7 +87,8 @@ export async function POST(request: Request) {
           WHERE is_active`,
       )
       : { rows: [{ ids: [] as string[], count: 0 }] };
-    const notice = await client.query<{ id: string; created_at: string }>(
+    const sourceSummary = [{ title: linkTitle, source_url: linkUrl }];
+    const notice = await client.query<{ id: string; created_at: Date | string; expires_at: Date | string | null }>(
       `INSERT INTO notices(
          notice_type, language, title, body, target_user_ids, status, is_test, source_summary,
          expires_at, created_by, approved_by, approved_at, published_at
@@ -94,13 +96,13 @@ export async function POST(request: Request) {
          $1, 'en-IN', $2, $3, $4, 'published', false, $5::jsonb,
          now() + interval '24 hours', $6, $6, now(), now()
        )
-       RETURNING id, created_at`,
+       RETURNING id, created_at, expires_at`,
       [
         noticeType,
         noticeTitle,
         body,
         recipients.rows[0].ids,
-        JSON.stringify([{ title: linkTitle, source_url: linkUrl }]),
+        JSON.stringify(sourceSummary),
         user.id,
       ],
     );
@@ -139,6 +141,25 @@ export async function POST(request: Request) {
 
     await client.query("COMMIT");
     if (isPublicBroadcast) {
+      const createdAt =
+        notice.rows[0].created_at instanceof Date
+          ? notice.rows[0].created_at.toISOString()
+          : notice.rows[0].created_at;
+      const expiresAt =
+        notice.rows[0].expires_at instanceof Date
+          ? notice.rows[0].expires_at.toISOString()
+          : notice.rows[0].expires_at ?? null;
+      emitBroadcast({
+        id: notice.rows[0].id,
+        notice_id: notice.rows[0].id,
+        status: "published",
+        created_at: createdAt,
+        title: noticeTitle,
+        body,
+        language: "en-IN",
+        expires_at: expiresAt,
+        source_summary: sourceSummary,
+      });
       await sendPushToAll({
         title: noticeTitle,
         body: message.slice(0, 200),
