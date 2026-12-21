@@ -4,3 +4,5 @@ node_modules/
 .env
 .env.local
 *.tsbuildinfo
+.npm-cache/
+.pnpm-store/

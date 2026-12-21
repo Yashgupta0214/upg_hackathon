@@ -1,0 +1,61 @@
+openapi: 3.1.0
+info:
+  title: SafeSOS backend (work in progress)
+  version: 0.1.0
+  description: Only implemented endpoints are listed. Authentication and API behavior still require integration testing.
+servers:
+  - url: /api/v1
+paths:
+  /alerts:
+    get:
+      summary: List currently active alerts
+      parameters:
+        - {name: hazard, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200': {description: Alert data and pagination}
+        '400': {description: Invalid query}
+        '503': {description: Database unavailable}
+  /alerts/{id}:
+    get:
+      summary: Read a public alert
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Alert data}
+        '400': {description: Invalid ID}
+        '404': {description: Alert not found or not public}
+        '503': {description: Database unavailable}
+  /resources:
+    get:
+      summary: List active resources
+      parameters:
+        - {name: type, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200': {description: Resource data and pagination}
+        '400': {description: Invalid query}
+        '503': {description: Database unavailable}
+  /guidance:
+    get:
+      summary: List approved safety guidance
+      parameters:
+        - {name: hazard, in: query, schema: {type: string}}
+        - {name: phase, in: query, schema: {type: string, enum: [before, during, after, everyday]}}
+        - {name: lang, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200': {description: Guidance data and pagination}
+        '400': {description: Invalid query}
+        '503': {description: Database unavailable}
+  /admin/source-health:
+    get:
+      summary: View source health as an admin or authority
+      responses:
+        '200': {description: Source health records}
+        '401': {description: Missing authenticated and linked identity}
+        '403': {description: Insufficient role}
+        '503': {description: Service unavailable}
