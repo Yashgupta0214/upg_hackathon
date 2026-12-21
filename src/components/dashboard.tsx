@@ -480,7 +480,13 @@ export function Dashboard() {
                         <TabsTrigger value="list">{copy.listView}</TabsTrigger>
                       </TabsList>
                       <TabsContent value="map">
-                        <MapPreview center={feed?.mapCenter ?? { latitude: 28.5245, longitude: 77.2066 }} config={feed?.mapConfig ?? null} features={feed?.mapFeatures ?? []} />
+                        <MapPreview
+                          center={{ latitude: activeLocation.lat, longitude: activeLocation.lon }}
+                          config={feed?.mapConfig ?? null}
+                          features={feed?.mapFeatures ?? []}
+                          label={liveLabel}
+                          isGps={activeLocation.isGps}
+                        />
                       </TabsContent>
                       <TabsContent value="list">
                         <ul className="m-0 list-none divide-y divide-border rounded-xl border border-border px-4">
