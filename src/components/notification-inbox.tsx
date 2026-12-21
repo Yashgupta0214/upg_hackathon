@@ -65,6 +65,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       const audio = buzzerAudio.current ?? new Audio("/safesos-alert-buzzer.mp3");
       buzzerAudio.current = audio;
       audio.preload = "auto";
+      audio.setAttribute("playsinline", "");
       audio.volume = 1;
       audio.loop = true;
       audio.currentTime = 0;
@@ -72,7 +73,13 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       setBuzzerPlaying(true);
       buzzerTimer.current = window.setTimeout(stopBuzzer, 12_000);
       return true;
-    } catch {
+    } catch (cause) {
+      const errorName = cause instanceof Error ? cause.name : "";
+      setDeviceMessage(errorName === "NotAllowedError"
+        ? "The browser blocked the buzzer. Click Test buzzer once, then allow sound for this site in the browser if prompted."
+        : errorName === "NotSupportedError"
+          ? "This browser could not decode the buzzer audio. Try Chrome, Edge, or Firefox with this page refreshed."
+          : "The buzzer audio could not be loaded. Check your connection and this site’s sound settings, then try again.");
       return false;
     }
   }, [stopBuzzer]);
@@ -163,16 +170,24 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     }
     deviceAlertsEnabled.current = true;
     setDeviceAlertsOn(true);
-      setDeviceMessage(`${played ? "12-second buzzer started." : "Buzzer did not start; check device media volume and browser sound settings."} System notifications are enabled for this session. The test notification confirms they can appear on this device.`);
+    setDeviceMessage(`${played ? "12-second buzzer started." : "Buzzer did not start; check device media volume and browser sound settings."} System notifications are enabled for this session. The test notification confirms they can appear on this device.`);
     await showDeviceNotification({ id: "test", notice_id: "safesos-test", status: "test", created_at: new Date().toISOString(), title: "SafeSOS device alerts enabled", body: "New disaster notices can appear here while SafeSOS is open." });
   }
 
   function toggleSound() {
-    if (!userId) return;
     const next = !soundOn;
-    setSoundOn(next);
-    soundEnabled.current = next;
-    if (next) void buzz();
+    if (!next) {
+      soundEnabled.current = false;
+      setSoundOn(false);
+      stopBuzzer();
+      setDeviceMessage("Buzzer alerts are off.");
+      return;
+    }
+    void buzz().then((played) => {
+      soundEnabled.current = played;
+      setSoundOn(played);
+      if (played) setDeviceMessage("Buzzer test is playing for 12 seconds. New notices will sound while this page is open.");
+    });
   }
 
   function markRead(id: string) {
@@ -198,7 +213,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
             </Button>
             <Button type="button" variant="outline" className="min-h-11" onClick={toggleSound} aria-pressed={soundOn}>
               {soundOn ? <Volume2 aria-hidden="true" className="size-4" /> : <VolumeX aria-hidden="true" className="size-4" />}
-              {soundOn ? "Buzzer on" : "Enable buzzer"}
+              {soundOn ? "Buzzer on · click to stop" : "Test buzzer"}
             </Button>
             {buzzerPlaying ? <Button type="button" variant="destructive" className="min-h-11" onClick={stopBuzzer}>Stop buzzer</Button> : null}
           </div>
