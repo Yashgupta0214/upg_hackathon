@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Bell, LogOut, Save, UserRound } from "lucide-react";
+import { ArrowLeft, Bell, ExternalLink, LogOut, Save, UserRound } from "lucide-react";
 import { apiData, type Profile } from "@/lib/api-client";
 import { saveLanguage } from "@/lib/language-store";
 import { Badge } from "@/components/ui/badge";
@@ -22,9 +22,18 @@ type Preferences = {
   quiet_hours_start: string | null;
   quiet_hours_end: string | null;
 };
-type Notification = { id: string; title: string; body: string; channel: string; status: string; created_at: string; delivered_at?: string | null };
+type Notification = { id: string; title: string; body: string; channel: string; status: string; created_at: string; delivered_at?: string | null; source_summary?: Array<{ title?: string; source_url?: string }> };
 const defaults: Preferences = { preferred_language: "en-IN", web_push_enabled: false, sms_enabled: false, hazard_types: ["heatwave", "weather", "flood", "air_quality", "fire", "water_shortage", "traffic", "public_safety"], quiet_hours_start: null, quiet_hours_end: null };
 const normalizeQuietHour = (value: string | null | undefined) => (value ? value.slice(0, 5) : null);
+
+function noticeSource(sources: Notification["source_summary"]) {
+  const source = sources?.find((item) => {
+    if (!item?.source_url) return false;
+    try { const url = new URL(item.source_url); return url.protocol === "https:" || url.protocol === "http:"; }
+    catch { return false; }
+  });
+  return source?.source_url ? { url: source.source_url, title: source.title || "View verified report details" } : null;
+}
 
 export function AccountPage() {
   const router = useRouter();
@@ -141,7 +150,23 @@ export function AccountPage() {
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}{saved ? <p role="status" className="text-sm text-emerald-800">Preferences saved to your account.</p> : null}<Button disabled={busy} className="min-h-11"><Save className="size-4" />{busy ? "Saving…" : "Save preferences"}</Button>
         </form></CardContent></Card>
 
-        <Card className="rounded-2xl border-border shadow-none lg:col-span-2"><CardContent className="p-5 sm:p-6"><div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><Bell className="size-5" /></span><div><h2 className="font-semibold">Notification history</h2><p className="text-sm text-muted-foreground">Notices targeted to this account appear here.</p></div></div><div className="mt-4 divide-y divide-border">{notifications.map((notice) => <article key={notice.id} className="py-4 first:pt-0"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{notice.title}</h3><Badge variant="outline" className="capitalize">{notice.status.replaceAll("_", " ")}</Badge></div><p className="mt-1 text-sm leading-6 text-muted-foreground">{notice.body}</p><p className="mt-2 text-xs text-muted-foreground">{notice.channel.replaceAll("_", " ")} · {new Date(notice.created_at).toLocaleString("en-IN")}</p></article>)}{notifications.length === 0 ? <p className="py-4 text-sm text-muted-foreground">No notices have been delivered to this account yet.</p> : null}</div></CardContent></Card>
+        <Card className="rounded-2xl border-border shadow-none lg:col-span-2">
+          <CardContent className="p-5 sm:p-6">
+            <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><Bell className="size-5" /></span><div><h2 className="font-semibold">Notification history</h2><p className="text-sm text-muted-foreground">Notices targeted to this account appear here.</p></div></div>
+            <div className="mt-4 divide-y divide-border">
+              {notifications.map((notice) => {
+                const source = noticeSource(notice.source_summary);
+                return <article key={notice.id} className="py-4 first:pt-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{notice.title}</h3><Badge variant="outline" className="capitalize">{notice.status.replaceAll("_", " ")}</Badge></div>
+                  <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{notice.body}</p>
+                  {source ? <a href={source.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-primary underline underline-offset-4">{source.title}<ExternalLink aria-hidden="true" className="size-3.5" /></a> : null}
+                  <p className="mt-2 text-xs text-muted-foreground">{notice.channel.replaceAll("_", " ")} · {new Date(notice.created_at).toLocaleString("en-IN")}</p>
+                </article>;
+              })}
+              {notifications.length === 0 ? <p className="py-4 text-sm text-muted-foreground">No notices have been delivered to this account yet.</p> : null}
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </main>
   );

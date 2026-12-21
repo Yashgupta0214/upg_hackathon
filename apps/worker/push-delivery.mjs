@@ -48,7 +48,8 @@ async function deliver(item) {
       JOIN notices eligibility_notice ON eligibility_notice.id=$2
       LEFT JOIN alerts a ON a.id=eligibility_notice.alert_id
       WHERE s.user_id=$1 AND u.is_active AND p.web_push_enabled
-        AND (coalesce(cardinality(p.hazard_types),0)=0 OR EXISTS(
+        AND (eligibility_notice.notice_type='verified_community_report'
+          OR coalesce(cardinality(p.hazard_types),0)=0 OR EXISTS(
           SELECT 1 FROM notices hn LEFT JOIN alerts ha ON ha.id=hn.alert_id
           WHERE hn.id=$2 AND (hn.notice_type=ANY(p.hazard_types) OR ha.hazard_type=ANY(p.hazard_types))
         ))

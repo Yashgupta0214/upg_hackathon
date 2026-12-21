@@ -1,6 +1,6 @@
 # SafeSOS backend implementation status
 
-The backend includes ordered SQL migrations, a PostGIS schema, Better Auth email/password sessions, server-side resident roles, read APIs, public report submission and scoped status tokens, verification tasks, coordinator decisions, notice approval and publication, audit records, and an in-app notification queue. High-impact notices require an authenticated coordinator/admin/authority; test notices cannot be delivered.
+The backend includes ordered SQL migrations, a PostGIS schema, Better Auth email/password sessions, server-side resident roles, read APIs, public report submission and scoped status tokens, verification tasks, coordinator decisions, notice approval and publication, audit records, in-app notifications, and an optional Web Push worker. High-impact notices require an authenticated coordinator/admin/authority; test notices cannot be delivered.
 
 ## Local setup
 
@@ -21,13 +21,13 @@ The detailed operation list is in [`backend-api.yaml`](backend-api.yaml). Implem
 
 All protected routes resolve the Better Auth session and then the server-managed role link. User input cannot set roles. Reports are currently anonymous submissions with an HMAC-derived, idempotent access token, a 10-per-hour IP bucket, audit event and initial unverified incident. `x-real-ip` is used for the bucket; confirm Railway supplies this header before public deployment. Do not log or share report access tokens.
 
-The notice lifecycle is `draft → pending_approval → approved → queued → published`, with rejection/cancellation terminal paths. Delivery confirmation is restricted to `DELIVERY_WORKER_SECRET`; the service queues in-app delivery rows on the approved notice's transition to `queued`. Provider-backed push/SMS delivery and the worker that calls the confirmation route remain Person 4 integration work. Resource search matches the resources table; it is not a general geocoder. The chat endpoint retrieves approved text guidance and does not call a language model. Person 3's `packages/agent` policies are merged; wiring a live model, evidence retriever, and transactional repository adapter remains integration work.
+The notice lifecycle is `draft → pending_approval → approved → queued → published`, with rejection/cancellation terminal paths. Queueing delivers in-app notice rows and schedules Web Push for subscribed, opted-in recipients when configured. The private push worker requires VAPID settings; SMS remains unconnected. Resource search matches the resources table; it is not a general geocoder. The grounded chat uses OpenRouter when configured and falls back to approved-text retrieval when unavailable. Person 3's agent package, model adapter, evidence retriever, transactional repository, chat route, coordinator console, and task review UI are merged. The agent can propose verification tasks; it cannot approve or publish notices, and trusted target geometry is still required for agent-created notice drafts.
 
 ## Verification and remaining work
 
-Validated locally on Node 24.24.0 and pnpm 12.30.1: frozen dependency installation, repeatable PostgreSQL/PostGIS migrations, TypeScript check, production webpack build, email/password sign-up and sign-in, resident report creation/readback, denial of resident admin access, and trusted admin role grant. Docker Desktop 4.103.0 runs the local PostGIS image.
+The current main branch includes the NDMA SACHET CAP connector and a Web Push worker. Push still requires VAPID keys, successful browser subscription, opted-in preferences, and a continuously running worker. The live CAP feed does not replace local AQI, drought, municipal water, fire dispatch, or traffic feeds. RLS migrations and deployment-specific settings must be applied and reviewed in the target environment.
 
-Before real-user use, still add provider-backed push/SMS delivery and retries, trusted proxy configuration/rate-limit cleanup, email verification/password reset delivery, broader authorization and abuse checks, RLS policies, retention/deletion jobs, geocoding/boundary data, and a privacy/security review. The source integrations and Railway deployment need their own credentials and configuration. Do not use real incident records until those controls are reviewed.
+Remaining production work includes email verification/password-reset delivery, trusted proxy and rate-limit review, broader abuse/privacy review, retention/deletion jobs, hyperlocal geometry and source coverage, and operational monitoring. Do not present a queued push as device receipt; the worker records provider acceptance only.
 
 The numbered SQL migration runner applies each file once under an advisory lock. Add future migrations as the next `NNNN_name.sql` file and keep the lockfile committed.
 
@@ -37,4 +37,4 @@ The backend workstream includes a role-protected coordinator report queue at `GE
 
 The Person 2 and Person 3 branches are merged on `main`. Migration `0004_agent_workflows.sql` adds the rejected notice state and coordinator task review fields. The API transitions now match the policy package's notice and human task lifecycle; the API requires delivery-worker authentication to mark a queued notice published.
 
-The backend branch scope and the Person 3 domain-policy merge are complete. This does not include provider-backed push/SMS, live source ingestion, deployment/production credentials, full security/privacy sign-off, RLS, retention jobs, or browser/worker integration owned by the other workstreams.
+The Person 3 branch is merged into `main`, including its application integrations. Later main commits add live CAP ingestion and Web Push infrastructure. SMS, broad live hazard coverage, deployment configuration, complete security/privacy sign-off, and trusted target-area geometry remain separate project work.

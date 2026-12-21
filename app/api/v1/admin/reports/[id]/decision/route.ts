@@ -74,7 +74,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       [current.incident_id, input.data.decision === "assign" ? "assigned" : status, input.data.decision === "verify" ? "verified" : input.data.decision === "reject" ? "rejected" : "under_review"],
     );
 
-    let notification: { noticeId: string; recipients: number } | undefined;
+    let notification: { noticeId: string; recipients: number; pushRecipients: number } | undefined;
     if (input.data.decision === "assign") {
       await client.query(
         `INSERT INTO verification_tasks(incident_id,assigned_to,created_by,task_type,prompt,status)
@@ -107,9 +107,26 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         [current.incident_id, title, body, residentIds, JSON.stringify([{ title: "View verified SafeSOS report", source_url: reportUrl }]), user.id],
       );
       await client.query(
-        `INSERT INTO notification_deliveries(notice_id,user_id,channel,idempotency_key,status)
-         SELECT $1,u.id,'in_app',$1::text||':'||u.id::text||':in_app','queued'
+        `INSERT INTO notification_deliveries(notice_id,user_id,channel,idempotency_key,status,delivered_at)
+         SELECT $1,u.id,'in_app',$1::text||':'||u.id::text||':in_app','delivered',now()
            FROM app_users u
+          WHERE u.is_active
+         ON CONFLICT(idempotency_key) DO NOTHING`,
+        [notice.rows[0].id],
+      );
+      const pushRecipients = await client.query<{ count: number }>(
+        `SELECT count(DISTINCT u.id)::int AS count
+           FROM app_users u
+           JOIN notification_preferences p ON p.user_id=u.id AND p.web_push_enabled
+           JOIN push_subscriptions s ON s.user_id=u.id
+          WHERE u.is_active`,
+      );
+      await client.query(
+        `INSERT INTO notification_deliveries(notice_id,user_id,channel,idempotency_key,status)
+         SELECT $1,u.id,'web_push',$1::text||':'||u.id::text||':web_push','queued'
+           FROM app_users u
+           JOIN notification_preferences p ON p.user_id=u.id AND p.web_push_enabled
+           JOIN push_subscriptions s ON s.user_id=u.id
           WHERE u.is_active
          ON CONFLICT(idempotency_key) DO NOTHING`,
         [notice.rows[0].id],
@@ -117,9 +134,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       await client.query(
         `INSERT INTO audit_events(actor_user_id,actor_type,action,entity_type,entity_id,after_state,reason)
          VALUES($1,'admin','notice.queued_from_verified_report','notice',$2,$3::jsonb,$4)`,
-        [user.id, notice.rows[0].id, JSON.stringify({ report_id: id, recipient_count: recipients.rows[0].count }), input.data.reason],
+        [user.id, notice.rows[0].id, JSON.stringify({ report_id: id, recipient_count: recipients.rows[0].count, web_push_recipient_count: pushRecipients.rows[0].count }), input.data.reason],
       );
-      notification = { noticeId: notice.rows[0].id, recipients: recipients.rows[0].count };
+      notification = { noticeId: notice.rows[0].id, recipients: recipients.rows[0].count, pushRecipients: pushRecipients.rows[0].count };
     }
 
     await client.query(
