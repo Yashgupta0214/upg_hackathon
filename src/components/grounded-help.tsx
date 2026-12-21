@@ -179,11 +179,11 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
 
       <div
         aria-live="polite"
-        className={`mt-4 flex-1 space-y-3 overflow-y-auto rounded-xl border border-border bg-background p-3 sm:p-4 ${variant === "drawer" ? "min-h-60" : "max-h-96 min-h-36"}`}
+        className={`mt-4 flex-1 space-y-3 overflow-y-auto rounded-xl border border-border bg-background p-3 sm:p-4 ${variant === "drawer" ? "min-h-60" : "max-h-72 min-h-36 sm:max-h-96"}`}
       >
         {messages.length === 0 && !busy ? (
           <div className="space-y-3">
-            <div className="max-w-[92%] rounded-2xl rounded-tl-sm border border-border bg-card px-3.5 py-2.5 text-sm leading-6 text-foreground">
+            <div className="max-w-[92%] min-w-0 break-words rounded-2xl rounded-tl-sm border border-border bg-card px-3.5 py-2.5 text-sm leading-6 text-foreground [overflow-wrap:anywhere]">
               Hi — ask me a safety question and I&apos;ll check approved guidance for your area. For immediate danger, call <a href="tel:112" className="font-semibold text-primary underline-offset-4 hover:underline">112</a>.
             </div>
             <div className="flex flex-wrap gap-2">
@@ -192,7 +192,7 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
                   key={prompt}
                   type="button"
                   onClick={() => void submitQuestion(prompt)}
-                  className="rounded-full border border-border bg-card px-3 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="min-h-10 rounded-full border border-border bg-card px-3 py-2 text-left text-xs font-medium leading-5 text-foreground transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-0 sm:py-1.5"
                 >
                   {prompt}
                 </button>
@@ -204,13 +204,13 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
         {messages.map((message) =>
           message.role === "user" ? (
             <div key={message.id} className="flex justify-end">
-              <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2.5 text-sm leading-6 text-primary-foreground">
+              <div className="max-w-[85%] min-w-0 break-words rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2.5 text-sm leading-6 text-primary-foreground [overflow-wrap:anywhere]">
                 {message.text}
               </div>
             </div>
           ) : (
             <div key={message.id} className="flex justify-start">
-              <div className="max-w-[92%] rounded-2xl rounded-tl-sm border border-border bg-card px-3.5 py-2.5 text-sm leading-6 text-foreground">
+              <div className="max-w-[92%] min-w-0 break-words rounded-2xl rounded-tl-sm border border-border bg-card px-3.5 py-2.5 text-sm leading-6 text-foreground [overflow-wrap:anywhere]">
                 <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                   <span className="text-[0.7rem] font-semibold text-muted-foreground">Surakshit SOS Assistant</span>
                   {message.result?.fromOfflineCache ? (
@@ -221,7 +221,7 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
                     <Badge variant="outline" className="border-border bg-muted px-1.5 py-0 text-[0.65rem] font-medium text-muted-foreground">Approved guidance</Badge>
                   ) : null}
                 </div>
-                <p className="whitespace-pre-wrap">{message.text}</p>
+                <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.text}</p>
                 {message.result?.fromOfflineCache && message.result.cachedAt ? (
                   <p className="mt-2 text-xs font-medium text-amber-800">
                     Saved {new Date(message.result.cachedAt).toLocaleString(locale)} · may be out of date.
@@ -233,21 +233,21 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
                 {message.result?.sources.length ? (
                   <ul className="mt-2.5 space-y-1.5 border-t border-border pt-2.5">
                     {message.result.sources.map((source) => (
-                      <li key={source.id} className="text-xs">
+                      <li key={source.id} className="min-w-0 text-xs">
                         <a
                           href={source.source_url || undefined}
                           target={source.source_url ? "_blank" : undefined}
                           rel={source.source_url ? "noreferrer" : undefined}
-                          className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
+                          className="inline-flex max-w-full items-center gap-1.5 break-words font-medium text-primary underline-offset-4 hover:underline [overflow-wrap:anywhere]"
                         >
-                          {source.title}
-                          {source.source_url ? <ExternalLink aria-hidden="true" className="size-3" /> : null}
+                          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{source.title}</span>
+                          {source.source_url ? <ExternalLink aria-hidden="true" className="size-3 shrink-0" /> : null}
                         </a>
                         <span className="block text-muted-foreground">
                           {source.source_name} · reviewed {source.reviewed_at ? new Date(source.reviewed_at).toLocaleDateString("en-IN") : "date unavailable"}
                         </span>
                         {source.body_md ? (
-                          <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-foreground/90">
+                          <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-foreground/90 [overflow-wrap:anywhere]">
                             {source.body_md}
                           </p>
                         ) : null}
@@ -275,7 +275,7 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
         <div ref={bottomRef} />
       </div>
 
-      {error ? <p role="alert" className="mt-2.5 text-xs font-medium text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="mt-2.5 break-words text-xs font-medium text-destructive [overflow-wrap:anywhere]">{error}</p> : null}
 
       <form onSubmit={handleSubmit} className="mt-3 flex gap-2">
         <div className="min-w-0 flex-1">
@@ -291,7 +291,7 @@ export function GroundedHelp({ language, variant = "card" }: { language: string;
             className="min-h-11 bg-background"
           />
         </div>
-        <Button type="submit" disabled={busy || question.trim().length < 3} className="min-h-11 shrink-0 gap-1.5 px-4">
+        <Button type="submit" disabled={busy || question.trim().length < 3} className="min-h-11 shrink-0 gap-1.5 px-3 sm:px-4">
           <Send aria-hidden="true" className="size-4" />
           <span>{busy ? "Sending…" : "Send"}</span>
         </Button>

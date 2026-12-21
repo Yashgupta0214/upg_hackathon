@@ -71,7 +71,7 @@ export function MapPreview({ center, config, features, label, isGps }: Props) {
   return (
     <figure className="overflow-hidden rounded-xl border border-border bg-card">
       <div
-        className="relative h-[300px] w-full overflow-hidden bg-secondary sm:h-[340px]"
+        className="relative h-[240px] w-full overflow-hidden bg-secondary sm:h-[340px]"
         role="img"
         aria-label={`Live map centered on ${locationText}`}
       >
@@ -137,7 +137,7 @@ export function MapPreview({ center, config, features, label, isGps }: Props) {
         </div>
 
         {/* Floating location badge */}
-        <div className="absolute left-3 top-3 max-w-[75%] rounded-lg border border-border/80 bg-card/95 px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm backdrop-blur">
+        <div className="absolute left-3 top-3 max-w-[calc(100%-4.5rem)] truncate rounded-lg border border-border/80 bg-card/95 px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm backdrop-blur sm:max-w-[75%] sm:whitespace-normal">
           <span className={`mr-1.5 inline-block size-2 rounded-full ${isGps ? "bg-blue-600" : "bg-primary"}`} />
           {isGps ? "Live GPS" : "Area"} · {locationText}
         </div>
@@ -149,7 +149,7 @@ export function MapPreview({ center, config, features, label, isGps }: Props) {
             aria-label="Zoom in"
             disabled={zoom >= MAX_ZOOM}
             onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z + 1))}
-            className="flex size-9 items-center justify-center border-b border-border text-foreground transition-colors hover:bg-muted disabled:opacity-40"
+            className="flex size-10 items-center justify-center border-b border-border text-foreground transition-colors hover:bg-muted disabled:opacity-40 sm:size-9"
           >
             <Plus aria-hidden="true" className="size-4" />
           </button>
@@ -158,7 +158,7 @@ export function MapPreview({ center, config, features, label, isGps }: Props) {
             aria-label="Zoom out"
             disabled={zoom <= MIN_ZOOM}
             onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z - 1))}
-            className="flex size-9 items-center justify-center text-foreground transition-colors hover:bg-muted disabled:opacity-40"
+            className="flex size-10 items-center justify-center text-foreground transition-colors hover:bg-muted disabled:opacity-40 sm:size-9"
           >
             <Minus aria-hidden="true" className="size-4" />
           </button>

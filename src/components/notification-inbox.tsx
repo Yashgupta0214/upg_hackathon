@@ -390,52 +390,52 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     <Card className="rounded-2xl border-border shadow-none">
       <CardContent className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><BellRing aria-hidden="true" className="size-5" /></span>
-            <div><h2 className="font-semibold">Live safety alerts</h2><p className="text-xs text-muted-foreground">{unread} unread · instant live alerts (&lt;1s) (no login needed)</p></div>
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><BellRing aria-hidden="true" className="size-5" /></span>
+            <div className="min-w-0"><h2 className="font-semibold">Live safety alerts</h2><p className="text-xs text-muted-foreground">{unread} unread · instant live alerts (&lt;1s) (no login needed)</p></div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant={deviceAlertsOn ? "secondary" : "default"} className="min-h-11" onClick={() => { void enableDeviceAlerts(); }} aria-pressed={deviceAlertsOn}>
-              <BellRing aria-hidden="true" className="size-4" />{deviceAlertsOn ? "Device alerts on" : "Enable device alerts"}
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+            <Button type="button" variant={deviceAlertsOn ? "secondary" : "default"} className="h-auto min-h-11 w-full whitespace-normal px-2.5 py-2 text-center text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-4 sm:text-sm sm:leading-normal" onClick={() => { void enableDeviceAlerts(); }} aria-pressed={deviceAlertsOn}>
+              <BellRing aria-hidden="true" className="size-4 shrink-0" /><span>{deviceAlertsOn ? "Device alerts on" : "Enable device alerts"}</span>
             </Button>
-            <Button type="button" variant="outline" className="min-h-11" onClick={toggleSound} aria-pressed={soundOn}>
-              {soundOn ? <Volume2 aria-hidden="true" className="size-4" /> : <VolumeX aria-hidden="true" className="size-4" />}
-              {soundOn ? "Buzzer on · click to stop" : "Test buzzer"}
+            <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal px-2.5 py-2 text-center text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-4 sm:text-sm sm:leading-normal" onClick={toggleSound} aria-pressed={soundOn}>
+              {soundOn ? <Volume2 aria-hidden="true" className="size-4 shrink-0" /> : <VolumeX aria-hidden="true" className="size-4 shrink-0" />}
+              <span>{soundOn ? "Buzzer on · click to stop" : "Test buzzer"}</span>
             </Button>
-            {buzzerPlaying ? <Button type="button" variant="destructive" className="min-h-11" onClick={stopBuzzer}>Stop buzzer</Button> : null}
-            {visibleItems.length > 0 ? <Button type="button" variant="ghost" className="min-h-11 gap-1.5 text-muted-foreground hover:text-destructive" onClick={clearAllAlerts}><Trash2 aria-hidden="true" className="size-4" />Clear all</Button> : null}
+            {buzzerPlaying ? <Button type="button" variant="destructive" className="h-auto min-h-11 w-full whitespace-normal px-2.5 py-2 text-center text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-4 sm:text-sm sm:leading-normal" onClick={stopBuzzer}>Stop buzzer</Button> : null}
+            {visibleItems.length > 0 ? <Button type="button" variant="ghost" className="h-auto min-h-11 w-full gap-1.5 whitespace-normal px-2.5 py-2 text-center text-xs leading-tight text-muted-foreground hover:text-destructive sm:w-auto sm:whitespace-nowrap sm:px-4 sm:text-sm sm:leading-normal" onClick={clearAllAlerts}><Trash2 aria-hidden="true" className="size-4 shrink-0" /><span>Clear all</span></Button> : null}
           </div>
         </div>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">Each new notice triggers a continuous 12-second buzzer and device notification while this page is open. For alerts while Surakshit SOS is closed, enable Browser alerts in Account settings; push needs VAPID configuration and the private worker. You can stop the buzzer early.</p>
-        {deviceMessage ? <p role="status" className="mt-2 text-sm text-muted-foreground">{deviceMessage}</p> : null}
-        {message ? <p role="status" className="mt-3 text-sm text-destructive">{message}</p> : null}
+        <p className="mt-2 text-xs text-muted-foreground">Instant buzzer &amp; phone alerts for new notices.</p>
+        {deviceMessage ? <p role="status" className="mt-2 break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">{deviceMessage}</p> : null}
+        {message ? <p role="status" className="mt-3 break-words text-sm text-destructive [overflow-wrap:anywhere]">{message}</p> : null}
         {visibleItems.length ? <ul className="mt-4 divide-y divide-border border-t border-border">{visibleItems.slice(0, 5).map((item) => {
           const source = sourceLink(item.source_summary);
-          return <li key={item.id} className="py-4">
+          return <li key={item.id} className="min-w-0 py-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 className="font-semibold">{item.title}</h3>
-              <div className="flex items-center gap-2">
+              <h3 className="min-w-0 flex-1 break-words font-semibold [overflow-wrap:anywhere]">{item.title}</h3>
+              <div className="flex max-w-full flex-wrap items-center gap-2">
                 <Badge variant="outline" className="capitalize">{item.status.replaceAll("_", " ")}</Badge>
                 <button
                   type="button"
                   onClick={() => dismissAlert(item.notice_id)}
                   aria-label={`Remove alert ${item.title}`}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5 hover:text-destructive"
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5 hover:text-destructive sm:min-h-8"
                 >
-                  <Trash2 aria-hidden="true" className="size-3.5" />
+                  <Trash2 aria-hidden="true" className="size-3.5 shrink-0" />
                   Remove
                 </button>
               </div>
             </div>
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{item.body}</p>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{item.body}</p>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
               <span>Received {formatDate(item.created_at)}</span>
               {item.expires_at ? <span>Expires {formatDate(item.expires_at)}</span> : null}
-              {source ? <a href={source.url} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 font-semibold text-primary underline underline-offset-4">{source.label}<ExternalLink aria-hidden="true" className="size-3.5" /></a> : null}
-              {!readIds.includes(item.id) ? <button type="button" onClick={() => markRead(item.id)} className="min-h-8 font-medium text-foreground underline underline-offset-4">Mark as read</button> : <span>Read</span>}
+              {source ? <a href={source.url} target="_blank" rel="noreferrer" className="inline-flex min-h-8 max-w-full items-center gap-1 break-words font-semibold text-primary underline underline-offset-4 [overflow-wrap:anywhere]"><span className="min-w-0 break-words [overflow-wrap:anywhere]">{source.label}</span><ExternalLink aria-hidden="true" className="size-3.5 shrink-0" /></a> : null}
+              {!readIds.includes(item.id) ? <button type="button" onClick={() => markRead(item.id)} className="min-h-9 font-medium text-foreground underline underline-offset-4 sm:min-h-8">Mark as read</button> : <span>Read</span>}
             </div>
           </li>;
-        })}</ul> : <p className="mt-4 text-sm text-muted-foreground">No approved safety alerts have been broadcast yet. Click &ldquo;Enable device alerts&rdquo; once so your phone buzzes automatically when an admin approves a report.</p>}
+        })}</ul> : <p className="mt-4 text-sm text-muted-foreground">No active alerts yet.</p>}
       </CardContent>
     </Card>
   </section>;

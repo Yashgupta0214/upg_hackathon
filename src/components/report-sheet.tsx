@@ -93,8 +93,8 @@ export function ReportSheet({
         onOpenChange(nextOpen);
       }}
     >
-      <SheetContent side="right" className="w-full gap-0 sm:max-w-lg">
-        <SheetHeader className="border-b px-5 py-5">
+      <SheetContent side="right" className="max-h-[92svh] w-full gap-0 overflow-y-auto sm:max-w-lg lg:max-h-none">
+        <SheetHeader className="border-b px-5 py-5 pr-12">
           <SheetTitle className="text-xl">{copy.reportTitle}</SheetTitle>
           <SheetDescription className="max-w-sm leading-6">
             {copy.reportDescription}
@@ -109,12 +109,12 @@ export function ReportSheet({
             <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
               {submitted.offline ? copy.queuedOffline : submitted.queued ? copy.queuedOnline : copy.submittedOnline}
             </p>
-            <div className="mt-4 rounded-xl border border-border bg-background p-3 text-sm">
+            <div className="mt-4 w-full max-w-sm rounded-xl border border-border bg-background p-3 text-sm">
               <div className="text-xs text-muted-foreground">{copy.reportId}</div>
               <code className="mt-1 block break-all text-xs">{submitted.report.clientSubmissionId}</code>
               <div className="mt-2 font-medium">{submitted.queued ? copy.queuedStatus : copy.submittedStatus}</div>
             </div>
-            <Button className="mt-6" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button className="mt-6 min-h-11 w-full sm:w-auto" variant="outline" onClick={() => onOpenChange(false)}>
               {copy.close}
             </Button>
           </div>
@@ -124,7 +124,7 @@ export function ReportSheet({
               <div className="space-y-2">
                 <Label htmlFor="report-category">{copy.reportCategory}</Label>
                 <Select value={category} onValueChange={(value) => { if (value) setCategory(value); }}>
-                  <SelectTrigger id="report-category" aria-label={copy.reportCategory} className="h-10 w-full bg-background"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="report-category" aria-label={copy.reportCategory} className="min-h-11 w-full bg-background text-base sm:h-10 sm:min-h-0 sm:text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="heat">Heat</SelectItem>
                     <SelectItem value="flood">Flooding</SelectItem>
@@ -145,10 +145,11 @@ export function ReportSheet({
                   autoComplete="off"
                   defaultValue={areaLabel}
                   required
+                  className="min-h-11 text-base sm:text-sm"
                 />
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-2"><Label htmlFor="report-latitude">Latitude</Label><Input id="report-latitude" name="latitude" type="number" inputMode="decimal" min={-90} max={90} step="any" value={coordinates.latitude} onChange={(event) => setCoordinates((current) => ({ ...current, latitude: event.target.value }))} required /></div>
-                  <div className="space-y-2"><Label htmlFor="report-longitude">Longitude</Label><Input id="report-longitude" name="longitude" type="number" inputMode="decimal" min={-180} max={180} step="any" value={coordinates.longitude} onChange={(event) => setCoordinates((current) => ({ ...current, longitude: event.target.value }))} required /></div>
+                  <div className="space-y-2"><Label htmlFor="report-latitude">Latitude</Label><Input id="report-latitude" name="latitude" type="number" inputMode="decimal" min={-90} max={90} step="any" value={coordinates.latitude} onChange={(event) => setCoordinates((current) => ({ ...current, latitude: event.target.value }))} required className="min-h-11 text-base sm:text-sm" /></div>
+                  <div className="space-y-2"><Label htmlFor="report-longitude">Longitude</Label><Input id="report-longitude" name="longitude" type="number" inputMode="decimal" min={-180} max={180} step="any" value={coordinates.longitude} onChange={(event) => setCoordinates((current) => ({ ...current, longitude: event.target.value }))} required className="min-h-11 text-base sm:text-sm" /></div>
                 </div>
                 <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto" disabled={locating} onClick={() => {
                   if (!navigator.geolocation) { setError("This browser does not provide device location. Enter coordinates manually."); return; }
@@ -162,7 +163,7 @@ export function ReportSheet({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="report-observed">{copy.observedTime}</Label>
-                <Input id="report-observed" name="observedAt" type="datetime-local" required />
+                <Input id="report-observed" name="observedAt" type="datetime-local" required className="min-h-11 text-base sm:text-sm" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="report-details">{copy.reportDetails}</Label>
@@ -171,16 +172,16 @@ export function ReportSheet({
                   name="description"
                   autoComplete="off"
                   placeholder="Share the details that could help someone verify it…"
-                  className="min-h-28 resize-y"
+                  className="min-h-28 resize-y text-base sm:text-sm"
                   minLength={5}
                   required
                 />
               </div>
               <p className="text-xs leading-5 text-muted-foreground">{copy.reportPrivacy}</p>
-              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+              {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
             </div>
             <SheetFooter className="border-t px-5 py-4">
-              <Button type="submit" className="w-full sm:w-auto">
+              <Button type="submit" className="min-h-11 w-full sm:w-auto">
                 <Send aria-hidden="true" />
                 {copy.saveReport}
               </Button>

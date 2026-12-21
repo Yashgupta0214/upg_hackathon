@@ -429,7 +429,7 @@ export function ResponderPortal() {
 
   if (!authenticated) {
     return (
-      <main className="min-h-svh bg-background px-4 py-8 sm:px-6 sm:py-12">
+      <main className="min-h-svh overflow-x-clip bg-background px-4 py-8 sm:px-6 sm:py-12">
         <div className="mx-auto max-w-md">
           <Link
             href="/"
@@ -509,7 +509,7 @@ export function ResponderPortal() {
   }
 
   return (
-    <div className="min-h-svh bg-background text-foreground">
+    <div className="min-h-svh overflow-x-clip bg-background text-foreground">
       <header className="sticky top-0 z-20 border-b border-border bg-card/95 px-4 py-3.5 backdrop-blur sm:px-6">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
@@ -517,7 +517,7 @@ export function ResponderPortal() {
               href="/"
               className={cn(
                 buttonVariants({ variant: "outline", size: "sm" }),
-                "min-h-10 gap-1.5 rounded-xl bg-background",
+                "min-h-11 gap-1.5 rounded-xl bg-background sm:min-h-10",
               )}
             >
               <ArrowLeft aria-hidden="true" className="size-4" />
@@ -538,7 +538,7 @@ export function ResponderPortal() {
                   </span>
                 ) : null}
               </div>
-              <h1 className="mt-0.5 truncate text-lg font-semibold tracking-[-0.025em] sm:text-xl">
+              <h1 className="mt-0.5 break-words text-lg font-semibold tracking-[-0.025em] sm:truncate sm:text-xl">
                 Official Incident Reporting
               </h1>
             </div>
@@ -551,7 +551,7 @@ export function ResponderPortal() {
             onClick={() => {
               void handleSignOut();
             }}
-            className="min-h-10 gap-1.5 rounded-xl bg-background"
+            className="min-h-11 gap-1.5 rounded-xl bg-background sm:min-h-10"
           >
             <LogOut aria-hidden="true" className="size-4" />
             Sign out
@@ -563,7 +563,7 @@ export function ResponderPortal() {
         <div
           role="tablist"
           aria-label="Responder portal modes"
-          className="grid gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-3"
+          className="grid grid-cols-1 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-3"
         >
           <button
             type="button"
@@ -571,7 +571,7 @@ export function ResponderPortal() {
             aria-selected={tab === "police"}
             onClick={() => selectTab("police")}
             className={cn(
-              "flex min-h-12 items-center justify-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+              "flex min-h-12 w-full min-w-0 items-center justify-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
               tab === "police"
                 ? "border border-sky-200 bg-sky-50 text-sky-950"
                 : "border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -579,13 +579,13 @@ export function ResponderPortal() {
           >
             <ShieldAlert
               aria-hidden="true"
-              className={cn("size-4", tab === "police" ? "text-sky-700" : "text-muted-foreground")}
+              className={cn("size-4 shrink-0", tab === "police" ? "text-sky-700" : "text-muted-foreground")}
             />
-            <span>Police Report</span>
+            <span className="truncate">Police Report</span>
             <Badge
               variant="outline"
               className={cn(
-                "ml-auto border text-[0.68rem] sm:ml-0",
+                "ml-auto shrink-0 border text-[0.68rem] sm:ml-0",
                 tab === "police" ? "border-sky-300 bg-white text-sky-900" : "border-border bg-background text-muted-foreground",
               )}
             >
@@ -599,7 +599,7 @@ export function ResponderPortal() {
             aria-selected={tab === "fire"}
             onClick={() => selectTab("fire")}
             className={cn(
-              "flex min-h-12 items-center justify-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+              "flex min-h-12 w-full min-w-0 items-center justify-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
               tab === "fire"
                 ? "border border-rose-200 bg-rose-50 text-rose-950"
                 : "border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -607,13 +607,13 @@ export function ResponderPortal() {
           >
             <Flame
               aria-hidden="true"
-              className={cn("size-4", tab === "fire" ? "text-rose-700" : "text-muted-foreground")}
+              className={cn("size-4 shrink-0", tab === "fire" ? "text-rose-700" : "text-muted-foreground")}
             />
-            <span>Fire Dept Report</span>
+            <span className="truncate">Fire Dept Report</span>
             <Badge
               variant="outline"
               className={cn(
-                "ml-auto border text-[0.68rem] sm:ml-0",
+                "ml-auto shrink-0 border text-[0.68rem] sm:ml-0",
                 tab === "fire" ? "border-rose-300 bg-white text-rose-900" : "border-border bg-background text-muted-foreground",
               )}
             >
@@ -630,7 +630,7 @@ export function ResponderPortal() {
               void fetchReports(false);
             }}
             className={cn(
-              "flex min-h-12 items-center justify-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+              "flex min-h-12 w-full min-w-0 items-center justify-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
               tab === "feed"
                 ? "border border-primary/25 bg-primary/10 text-foreground"
                 : "border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -638,10 +638,10 @@ export function ResponderPortal() {
           >
             <ClipboardList
               aria-hidden="true"
-              className={cn("size-4", tab === "feed" ? "text-primary" : "text-muted-foreground")}
+              className={cn("size-4 shrink-0", tab === "feed" ? "text-primary" : "text-muted-foreground")}
             />
-            <span>Live Dispatch Feed</span>
-            <Badge variant="outline" className="ml-auto border-border bg-background text-[0.68rem] tabular-nums sm:ml-0">
+            <span className="truncate">Live Dispatch Feed</span>
+            <Badge variant="outline" className="ml-auto shrink-0 border-border bg-background text-[0.68rem] tabular-nums sm:ml-0">
               {counts.all}
             </Badge>
           </button>
@@ -665,7 +665,7 @@ export function ResponderPortal() {
                     aria-pressed={feedFilter === item.id}
                     onClick={() => setFeedFilter(item.id)}
                     className={cn(
-                      "inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                      "inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring sm:min-h-9",
                       feedFilter === item.id
                         ? "border-foreground bg-foreground text-background"
                         : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -677,7 +677,7 @@ export function ResponderPortal() {
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-muted-foreground">Auto-refreshes every 15s</span>
                 <Button
                   type="button"
@@ -687,7 +687,7 @@ export function ResponderPortal() {
                   onClick={() => {
                     void fetchReports(false);
                   }}
-                  className="min-h-9 gap-1.5 rounded-xl bg-card"
+                  className="min-h-11 gap-1.5 rounded-xl bg-card sm:min-h-9"
                 >
                   <RefreshCw aria-hidden="true" className={cn("size-3.5", feedLoading && "animate-spin")} />
                   Refresh
@@ -721,8 +721,8 @@ export function ResponderPortal() {
                   const statusText = report.report_status || report.status || report.verification_state;
                   const timestamp = report.submitted_at || report.observed_at || report.verified_at || report.created_at;
                   return (
-                    <Card key={report.id} className="rounded-2xl border-border bg-card shadow-none">
-                      <CardContent className="p-4 sm:p-5">
+                    <Card key={report.id} className="min-w-0 rounded-2xl border-border bg-card shadow-none">
+                      <CardContent className="min-w-0 p-4 sm:p-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="min-w-0 flex-1 space-y-2">
                             <div className="flex flex-wrap items-center gap-2">
@@ -740,22 +740,22 @@ export function ResponderPortal() {
                               ) : null}
                             </div>
 
-                            <h2 className="text-base font-semibold tracking-[-0.015em] text-foreground">
+                            <h2 className="break-words text-base font-semibold tracking-[-0.015em] text-foreground">
                               {title}
                             </h2>
 
                             {report.description ? (
-                              <p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
+                              <p className="whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">
                                 {report.description}
                               </p>
                             ) : null}
 
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                              {report.unit ? <span className="font-medium text-foreground">{report.unit}</span> : null}
-                              {report.area ? <span>{report.area}</span> : null}
+                              {report.unit ? <span className="break-words font-medium text-foreground">{report.unit}</span> : null}
+                              {report.area ? <span className="break-words">{report.area}</span> : null}
                               {coords ? (
                                 <span className="inline-flex items-center gap-1 tabular-nums">
-                                  <MapPin aria-hidden="true" className="size-3.5" />
+                                  <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
                                   {coords}
                                 </span>
                               ) : null}
@@ -767,11 +767,11 @@ export function ResponderPortal() {
                             href={`/reports/${report.id}`}
                             className={cn(
                               buttonVariants({ variant: "outline", size: "sm" }),
-                              "min-h-10 shrink-0 gap-1.5 rounded-xl bg-background",
+                              "min-h-11 w-full shrink-0 justify-center gap-1.5 rounded-xl bg-background sm:min-h-10 sm:w-auto",
                             )}
                           >
                             View report
-                            <ExternalLink aria-hidden="true" className="size-3.5" />
+                            <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
                           </Link>
                         </div>
                       </CardContent>
@@ -791,13 +791,13 @@ export function ResponderPortal() {
                 role="status"
                 className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-950"
               >
-                <div className="flex items-start gap-2.5">
+                <div className="flex min-w-0 items-start gap-2.5">
                   <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-emerald-700" />
-                  <div>
-                    <p className="font-semibold">
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold">
                       {submitSuccess.agency === "police" ? "Official Police report" : "Official Fire Dept report"} submitted
                     </p>
-                    <p className="mt-0.5 text-xs leading-5 text-emerald-900">
+                    <p className="mt-0.5 break-words text-xs leading-5 text-emerald-900">
                       {submitSuccess.alertAll
                         ? "Live device broadcast was requested for all active Surakshit SOS dashboards."
                         : "Saved to the verified incident feed without triggering the live buzzer."}
@@ -809,7 +809,7 @@ export function ResponderPortal() {
                     href={`/reports/${submitSuccess.reportId}`}
                     className={cn(
                       buttonVariants({ variant: "outline", size: "sm" }),
-                      "min-h-10 gap-1.5 rounded-xl border-emerald-300 bg-white text-emerald-950 hover:bg-emerald-100",
+                      "min-h-11 w-full justify-center gap-1.5 rounded-xl border-emerald-300 bg-white text-emerald-950 hover:bg-emerald-100 sm:min-h-10 sm:w-auto",
                     )}
                   >
                     Open report
@@ -822,7 +822,7 @@ export function ResponderPortal() {
             <Card className="rounded-2xl border-border bg-card shadow-none">
               <CardContent className="p-5 sm:p-7">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
-                  <div className="flex items-start gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
                     <span
                       className={cn(
                         "flex size-11 shrink-0 items-center justify-center rounded-xl border",
@@ -837,9 +837,9 @@ export function ResponderPortal() {
                         <Flame aria-hidden="true" className="size-5" />
                       )}
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-lg font-semibold tracking-[-0.02em] text-foreground">
+                        <h2 className="break-words text-lg font-semibold tracking-[-0.02em] text-foreground">
                           {activeAgency === "police" ? "File Official Police Report" : "File Official Fire Dept Report"}
                         </h2>
                         <AgencyBadge agency={activeAgency} />
@@ -912,7 +912,7 @@ export function ResponderPortal() {
                       id="responder-category"
                       value={category}
                       onChange={(event) => setCategory(event.target.value)}
-                      className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      className="min-h-11 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:text-sm"
                     >
                       {CATEGORY_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -928,7 +928,7 @@ export function ResponderPortal() {
                       id="responder-severity"
                       value={severity}
                       onChange={(event) => setSeverity(event.target.value)}
-                      className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      className="min-h-11 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:text-sm"
                     >
                       {SEVERITY_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -947,7 +947,7 @@ export function ResponderPortal() {
                         size="sm"
                         disabled={locating}
                         onClick={detectLocation}
-                        className="min-h-9 gap-1.5 rounded-xl bg-background"
+                        className="min-h-11 w-full gap-1.5 rounded-xl bg-background sm:min-h-9 sm:w-auto"
                       >
                         <LocateFixed aria-hidden="true" className="size-3.5 text-primary" />
                         {locating ? "Locating…" : "Use my location"}
@@ -961,13 +961,14 @@ export function ResponderPortal() {
                         <Input
                           id="responder-lat"
                           type="number"
+                          inputMode="decimal"
                           step="any"
                           min={-90}
                           max={90}
                           value={latitude}
                           onChange={(event) => setLatitude(event.target.value)}
                           required
-                          className="min-h-11 bg-background tabular-nums"
+                          className="min-h-11 w-full bg-background text-base tabular-nums sm:text-sm"
                         />
                       </div>
                       <div className="space-y-1">
@@ -977,13 +978,14 @@ export function ResponderPortal() {
                         <Input
                           id="responder-lon"
                           type="number"
+                          inputMode="decimal"
                           step="any"
                           min={-180}
                           max={180}
                           value={longitude}
                           onChange={(event) => setLongitude(event.target.value)}
                           required
-                          className="min-h-11 bg-background tabular-nums"
+                          className="min-h-11 w-full bg-background text-base tabular-nums sm:text-sm"
                         />
                       </div>
                     </div>
@@ -1064,7 +1066,7 @@ export function ResponderPortal() {
                     <Button
                       type="submit"
                       disabled={submitting || unit.trim().length < 2 || headline.trim().length < 3 || description.trim().length < 5}
-                      className="min-h-11 gap-2 px-6"
+                      className="min-h-11 w-full gap-2 px-6 sm:w-auto"
                     >
                       {activeAgency === "police" ? (
                         <ShieldAlert aria-hidden="true" className="size-4" />
@@ -1081,7 +1083,7 @@ export function ResponderPortal() {
                       type="button"
                       variant="outline"
                       onClick={() => selectTab("feed")}
-                      className="min-h-11 rounded-xl bg-background"
+                      className="min-h-11 w-full rounded-xl bg-background sm:w-auto"
                     >
                       View live dispatch feed
                     </Button>

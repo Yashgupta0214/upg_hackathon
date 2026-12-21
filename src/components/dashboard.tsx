@@ -91,7 +91,7 @@ function NavigationLinks({
           className={
             mobile
               ? `flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-center text-[0.65rem] font-semibold leading-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${activeHref === href ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`
-              : `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring ${activeHref === href ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"}`
+              : `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring ${activeHref === href ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"}`
           }
         >
           <Icon aria-hidden="true" className={mobile ? "size-4" : "size-4 shrink-0"} />
@@ -120,7 +120,7 @@ function DashboardSearch({ value, onChange, placeholder }: { value: string; onCh
       <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         aria-label={placeholder}
-        className="h-11 rounded-xl border-border bg-muted/60 pl-9 text-sm"
+        className="h-11 rounded-lg border-border bg-muted/60 pl-9 text-sm"
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         type="search"
@@ -256,7 +256,7 @@ export function Dashboard() {
   const communityAlerts = alerts.filter((alert) => alert.category === "community");
 
   return (
-    <div className="min-h-svh w-full bg-background">
+    <div className="min-h-svh w-full overflow-x-clip bg-background">
       <a
         href="#main-content"
         className="sr-only z-50 rounded-md bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -288,12 +288,12 @@ export function Dashboard() {
 
           <div className="mt-8 px-3 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">{copy.operations}</div>
           <nav aria-label={copy.operations} className="mt-2 space-y-1">
-            <Link href="/reports" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ClipboardList aria-hidden="true" className="size-4" />{copy.residentReports}</Link>
-            <button type="button" onClick={() => setChatOpen(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><MessageCircle aria-hidden="true" className="size-4 text-primary" />Ask Surakshit SOS</button>
-            <Link href="/responder" className="flex items-center gap-3 rounded-xl border border-primary/25 bg-primary/5 px-3 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-sidebar-ring"><Siren aria-hidden="true" className="size-4 text-primary" />Police &amp; Fire</Link>
-            <Link href="/admin" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ShieldCheck aria-hidden="true" className="size-4" />Admin desk</Link>
-            {profile && isVerifier(profile.role) ? <Link href="/verifier" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ShieldCheck aria-hidden="true" className="size-4" />{copy.verifierTasks}</Link> : null}
-            {profile && isOperator(profile.role) ? <Link href="/admin" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><Activity aria-hidden="true" className="size-4" />{copy.reviewQueue}</Link> : null}
+            <Link href="/reports" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ClipboardList aria-hidden="true" className="size-4" />{copy.residentReports}</Link>
+            <button type="button" onClick={() => setChatOpen(true)} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><MessageCircle aria-hidden="true" className="size-4 text-primary" />Ask Surakshit SOS</button>
+            <Link href="/responder" className="flex items-center gap-3 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-sidebar-ring"><Siren aria-hidden="true" className="size-4 text-primary" />Police &amp; Fire</Link>
+            <Link href="/admin" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ShieldCheck aria-hidden="true" className="size-4" />Admin desk</Link>
+            {profile && isVerifier(profile.role) ? <Link href="/verifier" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ShieldCheck aria-hidden="true" className="size-4" />{copy.verifierTasks}</Link> : null}
+            {profile && isOperator(profile.role) ? <Link href="/admin" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><Activity aria-hidden="true" className="size-4" />{copy.reviewQueue}</Link> : null}
           </nav>
 
           <div className="mt-auto pt-8">
@@ -324,7 +324,7 @@ export function Dashboard() {
           <header className="border-b border-border bg-card px-4 py-4 sm:px-7 2xl:px-10">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground lg:hidden">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground lg:hidden">
                   <ShieldCheck aria-hidden="true" className="size-5" />
                 </span>
                 <div className="min-w-0">
@@ -336,11 +336,12 @@ export function Dashboard() {
                   </h1>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+              <div className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end sm:gap-3">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  aria-label={locating ? "Locating…" : "Use my location"}
                   onClick={() => detectLocation(false)}
                   disabled={locating}
                   className="h-10 gap-1.5 px-3"
@@ -358,7 +359,7 @@ export function Dashboard() {
                     }
                   }}
                 >
-                  <SelectTrigger aria-label="Choose location" className="h-10 min-w-36 bg-background sm:min-w-48">
+                  <SelectTrigger aria-label="Choose location" className="h-10 w-full min-w-0 bg-background sm:w-auto sm:min-w-48">
                     <MapPin aria-hidden="true" className="size-4 text-primary" />
                     <SelectValue placeholder="Choose area" />
                   </SelectTrigger>
@@ -372,7 +373,7 @@ export function Dashboard() {
                   </SelectContent>
                 </Select>
                 <Select value={language} onValueChange={(value) => { if (value) changeLanguage(value); }}>
-                  <SelectTrigger aria-label={copy.language} className="h-10 w-24 bg-background">
+                  <SelectTrigger aria-label={copy.language} className="h-10 w-24 shrink-0 bg-background">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent align="end">
@@ -381,11 +382,13 @@ export function Dashboard() {
                     <SelectItem value="mr">मराठी</SelectItem>
                   </SelectContent>
                 </Select>
-                <Link href={profile ? "/account" : "/sign-in"} className={`${buttonVariants({ variant: "outline", size: "sm" })} h-10 px-3 sm:px-4`}>{profile ? profile.display_name : "Sign in"}</Link>
-                <Button aria-label={copy.reportCondition} onClick={() => setReportOpen(true)} className="h-10 gap-2 px-3 sm:px-4">
-                  <ClipboardList aria-hidden="true" className="size-4" />
-                  <span className="hidden sm:inline">{copy.reportCondition}</span>
-                </Button>
+                <div className="col-span-3 flex min-w-0 items-center gap-2 sm:contents">
+                  <Link href={profile ? "/account" : "/sign-in"} className={`${buttonVariants({ variant: "outline", size: "sm" })} h-10 min-w-0 flex-1 justify-center truncate px-3 sm:flex-none sm:px-4`}>{profile ? profile.display_name : "Sign in"}</Link>
+                  <Button aria-label={copy.reportCondition} onClick={() => setReportOpen(true)} className="h-10 shrink-0 gap-2 px-3 sm:px-4">
+                    <ClipboardList aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="truncate sm:inline">{copy.reportCondition}</span>
+                  </Button>
+                </div>
               </div>
             </div>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -394,21 +397,21 @@ export function Dashboard() {
             <div className="mt-4 xl:hidden">
               <DashboardSearch value={searchQuery} onChange={setSearchQuery} placeholder={copy.search} />
             </div>
-            <nav aria-label={copy.operations} className={`mt-3 grid grid-cols-2 gap-1 xl:hidden ${profile && isOperator(profile.role) ? "sm:grid-cols-5" : profile && isVerifier(profile.role) ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
-              <Link href="/reports" className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{copy.residentReports}</Link>
-              <Link href="/responder" className="inline-flex items-center justify-center gap-1 rounded-lg border border-primary/25 bg-primary/5 px-2 py-2 text-center text-xs font-semibold text-foreground hover:bg-primary/10"><Siren aria-hidden="true" className="size-3.5 text-primary" />Police &amp; Fire</Link>
-              {profile && isVerifier(profile.role) ? <Link href="/verifier" className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{copy.verifierTasks}</Link> : null}
-              {profile && isOperator(profile.role) ? <Link href="/admin" className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{copy.reviewQueue}</Link> : null}
-              <Link href={profile ? "/account" : "/sign-in"} className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{profile ? "Account" : "Sign in"}</Link>
+            <nav aria-label={copy.operations} className={`mt-3 flex flex-wrap gap-1.5 sm:grid sm:gap-1 xl:hidden ${profile && isOperator(profile.role) ? "sm:grid-cols-5" : profile && isVerifier(profile.role) ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+              <Link href="/reports" className="inline-flex min-h-11 flex-1 basis-[calc(50%-0.25rem)] items-center justify-center rounded-lg px-2.5 py-2 text-center text-xs font-medium leading-tight text-muted-foreground hover:bg-muted sm:min-h-0 sm:flex-none sm:basis-auto sm:px-2">{copy.residentReports}</Link>
+              <Link href="/responder" className="inline-flex min-h-11 flex-1 basis-[calc(50%-0.25rem)] items-center justify-center gap-1 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-2 text-center text-xs font-semibold leading-tight text-foreground hover:bg-primary/10 sm:min-h-0 sm:flex-none sm:basis-auto sm:px-2"><Siren aria-hidden="true" className="size-3.5 shrink-0 text-primary" />Police &amp; Fire</Link>
+              {profile && isVerifier(profile.role) ? <Link href="/verifier" className="inline-flex min-h-11 flex-1 basis-[calc(50%-0.25rem)] items-center justify-center rounded-lg px-2.5 py-2 text-center text-xs font-medium leading-tight text-muted-foreground hover:bg-muted sm:min-h-0 sm:flex-none sm:basis-auto sm:px-2">{copy.verifierTasks}</Link> : null}
+              {profile && isOperator(profile.role) ? <Link href="/admin" className="inline-flex min-h-11 flex-1 basis-[calc(50%-0.25rem)] items-center justify-center rounded-lg px-2.5 py-2 text-center text-xs font-medium leading-tight text-muted-foreground hover:bg-muted sm:min-h-0 sm:flex-none sm:basis-auto sm:px-2">{copy.reviewQueue}</Link> : null}
+              <Link href={profile ? "/account" : "/sign-in"} className="inline-flex min-h-11 flex-1 basis-[calc(50%-0.25rem)] items-center justify-center rounded-lg px-2.5 py-2 text-center text-xs font-medium leading-tight text-muted-foreground hover:bg-muted sm:min-h-0 sm:flex-none sm:basis-auto sm:px-2">{profile ? "Account" : "Sign in"}</Link>
             </nav>
           </header>
 
           <NotificationInbox userId={profile?.id} />
 
           {locationNote ? <p role="status" className="mx-4 mt-3 rounded-xl border border-border bg-card px-4 py-2 text-xs text-muted-foreground sm:mx-7 2xl:mx-10">{locationNote}</p> : null}
-          <DemoNotice label={feed?.live ? "Live data · Open-Meteo + Surakshit SOS API" : feed?.apiConnected ? "API connected · waiting on weather feed" : feed?.cachedAt ? "Saved snapshot · may be outdated" : "Connecting to live feeds…"} message={feed?.live ? `Live weather and air quality from Open-Meteo for ${liveLabel}${feed.live.fetched_at ? ` (updated ${formatDate(feed.live.fetched_at)})` : ""}. Alerts and resources come from the Surakshit SOS database within 25 km.` : feed?.cachedAt ? `Showing data saved ${formatDate(feed.cachedAt)}. It may be outdated or expired; check the source and timestamps before acting. For immediate danger, call 112.` : "Fetching real-time weather, air quality, and nearby Surakshit SOS alerts for your location."} />
+          <DemoNotice label={feed?.live ? "Live" : feed?.apiConnected ? "API connected" : feed?.cachedAt ? "Saved snapshot" : "Loading…"} message={feed?.live ? `${liveLabel}${feed.live.fetched_at ? ` · updated ${formatDate(feed.live.fetched_at)}` : ""}` : feed?.cachedAt ? `Saved ${formatDate(feed.cachedAt)} · may be outdated` : "Loading live data…"} />
 
-          <main id="main-content" className="w-full px-4 pb-20 pt-5 sm:px-7 sm:pt-7 xl:pb-10 2xl:px-10">
+          <main id="main-content" className="w-full px-4 pb-36 pt-5 sm:px-7 sm:pt-7 xl:pb-10 2xl:px-10">
             <section id="overview" aria-labelledby="overview-title">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
@@ -465,10 +468,10 @@ export function Dashboard() {
                       }
                     />
                     <Tabs defaultValue="all" className="w-full">
-                      <TabsList variant="line" className="w-full justify-start gap-1 border-b border-border">
-                        <TabsTrigger value="all" className="flex-none px-3">{copy.all} <span className="ml-1 text-xs text-muted-foreground">{alerts.length}</span></TabsTrigger>
-                        <TabsTrigger value="source" className="flex-none px-3">{copy.sourceReplay} <span className="ml-1 text-xs text-muted-foreground">{sourceAlerts.length}</span></TabsTrigger>
-                        <TabsTrigger value="community" className="flex-none px-3">
+                      <TabsList variant="line" className="h-auto min-h-10 w-full max-w-full justify-start gap-1 overflow-x-auto border-b border-border pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:h-8 sm:min-h-0 sm:pb-[3px]">
+                        <TabsTrigger value="all" className="flex-none shrink-0 whitespace-nowrap px-3">{copy.all} <span className="ml-1 text-xs text-muted-foreground">{alerts.length}</span></TabsTrigger>
+                        <TabsTrigger value="source" className="flex-none shrink-0 whitespace-nowrap px-3">{copy.sourceReplay} <span className="ml-1 text-xs text-muted-foreground">{sourceAlerts.length}</span></TabsTrigger>
+                        <TabsTrigger value="community" className="flex-none shrink-0 whitespace-nowrap px-3">
                           {copy.localReports} <span className="ml-1 text-xs text-muted-foreground" aria-label={`${communityAlerts.length} approved community reports`}>{communityAlerts.length}</span>
                         </TabsTrigger>
                       </TabsList>
@@ -581,9 +584,9 @@ export function Dashboard() {
         type="button"
         onClick={() => setChatOpen(true)}
         aria-label="Open Surakshit SOS Safety Assistant"
-        className="fixed bottom-20 right-4 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring xl:bottom-6 xl:right-6"
+        className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-12 sm:px-4 sm:text-sm xl:bottom-6 xl:right-6"
       >
-        <MessageCircle aria-hidden="true" className="size-5" />
+        <MessageCircle aria-hidden="true" className="size-4 sm:size-5" />
         <span>Ask Surakshit SOS</span>
       </button>
       <Sheet open={chatOpen} onOpenChange={setChatOpen}>
