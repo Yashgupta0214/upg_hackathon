@@ -4,6 +4,7 @@ export const columns = `a.id, a.hazard_type, a.headline, a.description, a.instru
  a.alert_status AS status, a.issued_at, a.effective_at, a.expires_at,
  a.updated_at, CASE WHEN a.geometry IS NULL THEN NULL
  ELSE ST_AsGeoJSON(a.geometry::geometry)::json END AS geometry`;
-export const publicFilter = `a.alert_status IN ('active', 'updated')
+const demoMode = process.env.DEMO_MODE === "true";
+export const publicFilter = `(a.alert_status IN ('active', 'updated') OR (${demoMode} AND a.alert_status = 'test'))
  AND (a.effective_at IS NULL OR a.effective_at <= now())
  AND (a.expires_at IS NULL OR a.expires_at > now())`;

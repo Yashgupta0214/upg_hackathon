@@ -10,6 +10,7 @@
     "build": "next build --webpack",
     "start": "node .next/standalone/server.js",
     "db:migrate": "node scripts/migrate.mjs",
+    "seed:demo": "node scripts/seed-demo.mjs",
     "check": "tsc --noEmit",
     "admin:role": "node scripts/set-role.mjs"
   },
