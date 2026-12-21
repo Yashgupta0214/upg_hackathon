@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  OpenAIResponsesSafetyAgent,
+  OpenRouterResponsesSafetyAgent,
   PostgresAgentRepository,
   SafeSOSApiEvidenceRetriever,
   SafetyWorkflowAgent,
@@ -28,8 +28,8 @@ export async function POST(request: Request) {
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return errorResponse(400, "INVALID_AGENT_REQUEST", "Provide a valid workflow objective and locale.");
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  const model = process.env.OPENAI_MODEL;
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  const model = process.env.OPENROUTER_MODEL;
   const appUrl = process.env.BETTER_AUTH_URL;
   const maxReviewAgeDays = Number(process.env.GUIDANCE_MAX_REVIEW_AGE_DAYS);
   if (!apiKey || !model || !appUrl || !Number.isFinite(maxReviewAgeDays) || maxReviewAgeDays <= 0) {
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     const repository = new PostgresAgentRepository(db);
     const workflow = new SafetyWorkflowAgent(repository);
     const toolHost = new WorkflowToolHost(workflow);
-    const agent = new OpenAIResponsesSafetyAgent(apiKey, model, toolHost);
+    const agent = new OpenRouterResponsesSafetyAgent(apiKey, model, toolHost, appUrl);
     const result = await agent.run({
       objective: parsed.data.objective,
       locale: parsed.data.locale,
