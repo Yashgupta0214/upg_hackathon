@@ -5,7 +5,7 @@ import { actor } from "../../../../../lib/authorization";
 import { emitBroadcast } from "../../../../../lib/broadcast-bus";
 import { database } from "../../../../../lib/db";
 import { errorResponse } from "../../../../../lib/errors";
-import { sendPushToAll } from "../../../../../lib/web-push";
+import { isWebPushConfigured, sendPushToAll } from "../../../../../lib/web-push";
 
 const buzzerSchema = z.object({
   title: z.string().trim().min(3).max(200),
@@ -139,6 +139,11 @@ export async function POST(request: Request) {
       ],
     );
 
+    const pushSubCountResult = isPublicBroadcast
+      ? await client.query<{ count: number }>(`SELECT count(*)::int AS count FROM push_subscriptions`).catch(() => ({ rows: [{ count: 0 }] }))
+      : { rows: [{ count: 0 }] };
+    const pushSubscribers = pushSubCountResult.rows[0]?.count ?? 0;
+    const pushConfigured = isWebPushConfigured();
     await client.query("COMMIT");
     if (isPublicBroadcast) {
       const createdAt =
@@ -176,6 +181,8 @@ export async function POST(request: Request) {
           notice_type: noticeType,
           link: linkUrl,
           registered_accounts: recipients.rows[0].count,
+          push_configured: pushConfigured,
+          push_subscribers: pushSubscribers,
           broadcast: isPublicBroadcast,
         },
       },

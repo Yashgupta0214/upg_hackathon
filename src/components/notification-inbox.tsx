@@ -43,12 +43,53 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   const [deviceMessage, setDeviceMessage] = useState("");
   const [readIds, setReadIds] = useState<string[]>([]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
+  const [livePopup, setLivePopup] = useState<Notification | null>(null);
   const previousIds = useRef<Set<string> | null>(null);
   const dismissedIdsRef = useRef<Set<string>>(new Set());
+  const alertedIdsRef = useRef<Set<string>>(new Set());
   const buzzerAudio = useRef<HTMLAudioElement | null>(null);
   const soundEnabled = useRef(false);
   const deviceAlertsEnabled = useRef(false);
   const buzzerTimer = useRef<number | null>(null);
+
+  const syncPushSubscription = useCallback(async (opts?: { silent?: boolean }): Promise<{ ok: boolean; reason?: string }> => {
+    if (typeof window === "undefined" || !("Notification" in window) || window.Notification.permission !== "granted") {
+      return { ok: false, reason: "Notification permission is not granted." };
+    }
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      return { ok: false, reason: "This browser does not support background Web Push." };
+    }
+    try {
+      await navigator.serviceWorker.register("/sw.js");
+      const reg = await navigator.serviceWorker.ready;
+      const keyResp = await apiData<{ public_key: string; configured?: boolean }>("/api/v1/push/public-key");
+      if (!keyResp?.public_key) {
+        return { ok: false, reason: "Push keys are not configured on the server." };
+      }
+      if (keyResp.configured === false) {
+        return { ok: false, reason: "Server push keys are incomplete (check VAPID private key and subject)." };
+      }
+      const base64 = keyResp.public_key.replace(/-/g, "+").replace(/_/g, "/");
+      const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+      const appKey = Uint8Array.from(atob(padded), (ch) => ch.charCodeAt(0));
+      const existing = await reg.pushManager.getSubscription();
+      const sub = existing ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey }));
+      const raw = sub.toJSON();
+      await apiData("/api/v1/push/subscriptions", {
+        method: "POST",
+        body: JSON.stringify({
+          endpoint: raw.endpoint,
+          expirationTime: raw.expirationTime ?? null,
+          keys: raw.keys,
+        }),
+      });
+      return { ok: true };
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : "Could not register background push on this device.";
+      if (!opts?.silent) setDeviceMessage(`Background push setup failed: ${reason}`);
+      return { ok: false, reason };
+    }
+  }, []);
 
   const stopBuzzer = useCallback(() => {
     if (buzzerTimer.current !== null) window.clearTimeout(buzzerTimer.current);
@@ -126,6 +167,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       if ("Notification" in window && window.Notification.permission === "granted") {
         deviceAlertsEnabled.current = true;
         setDeviceAlertsOn(true);
+        void syncPushSubscription({ silent: true });
       }
     } catch { /* Ignore storage errors. */ }
 
@@ -138,7 +180,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     };
     window.addEventListener("pointerdown", unlockAudio, { once: true, passive: true });
     return () => window.removeEventListener("pointerdown", unlockAudio);
-  }, []);
+  }, [syncPushSubscription]);
 
   const showDeviceNotification = useCallback(async (item: Notification) => {
     if (!("Notification" in window) || window.Notification.permission !== "granted") return;
@@ -163,10 +205,12 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     };
     if ("serviceWorker" in navigator) {
       try {
-        let registration = await navigator.serviceWorker.getRegistration("/");
-        if (!registration) registration = await navigator.serviceWorker.register("/sw.js");
-        const swOptions: NotificationOptions & { vibrate?: number[] } = {
+        await navigator.serviceWorker.register("/sw.js");
+        const registration = await navigator.serviceWorker.ready;
+        const swOptions: NotificationOptions & { vibrate?: number[]; renotify?: boolean; silent?: boolean } = {
           ...options,
+          renotify: true,
+          silent: false,
           vibrate: [300, 150, 300, 150, 300],
         };
         await registration.showNotification(item.title, swOptions);
@@ -185,16 +229,26 @@ export function NotificationInbox({ userId }: { userId?: string }) {
   useEffect(() => {
     const readKey = `safesos-alert-read:${userId ?? "public"}`;
     const dismissedKey = `safesos-alert-dismissed:${userId ?? "public"}`;
+    const alertedKey = `safesos-alerted-ids:${userId ?? "public"}`;
     try {
       const savedRead = JSON.parse(window.localStorage.getItem(readKey) ?? "[]") as string[];
       const savedDismissed = JSON.parse(window.localStorage.getItem(dismissedKey) ?? "[]") as string[];
+      const savedAlerted = JSON.parse(window.localStorage.getItem(alertedKey) ?? "[]") as string[];
       setReadIds(savedRead);
       setDismissedIds(savedDismissed);
       dismissedIdsRef.current = new Set(savedDismissed);
+      alertedIdsRef.current = new Set(savedAlerted);
     } catch { /* Keep preferences in memory when storage is unavailable. */ }
 
     let active = true;
     let initialLoaded = false;
+
+    const recordAlerted = (ids: string[]) => {
+      for (const id of ids) alertedIdsRef.current.add(id);
+      const trimmed = Array.from(alertedIdsRef.current).slice(-100);
+      alertedIdsRef.current = new Set(trimmed);
+      try { window.localStorage.setItem(alertedKey, JSON.stringify(trimmed)); } catch { /* Ignore storage errors. */ }
+    };
 
     const handleIncomingItems = (incoming: Notification[], allowBuzz: boolean) => {
       if (!active || incoming.length === 0) return;
@@ -206,19 +260,25 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       }
       if (dedupedIncoming.size === 0) return;
 
+      const now = Date.now();
       const seen = previousIds.current ?? new Set<string>();
       const freshItems: Notification[] = [];
       for (const item of dedupedIncoming.values()) {
         if (!seen.has(item.notice_id)) {
           seen.add(item.notice_id);
-          if (allowBuzz && !dismissedIdsRef.current.has(item.notice_id)) {
+          const ageMs = now - Date.parse(item.created_at);
+          const isBrandNewOnLoad = !allowBuzz && Number.isFinite(ageMs) && ageMs >= -5_000 && ageMs <= 15_000 && !alertedIdsRef.current.has(item.notice_id);
+          if ((allowBuzz || isBrandNewOnLoad) && !dismissedIdsRef.current.has(item.notice_id)) {
             freshItems.push(item);
           }
         }
       }
       previousIds.current = seen;
 
-      if (freshItems.length > 0 && allowBuzz) {
+      if (freshItems.length > 0) {
+        recordAlerted(freshItems.map((i) => i.notice_id));
+        const newest = [...freshItems].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+        setLivePopup(newest);
         if (soundEnabled.current) void buzz();
         if (deviceAlertsEnabled.current || ("Notification" in window && window.Notification.permission === "granted")) {
           for (const item of freshItems) void showDeviceNotification(item);
@@ -342,26 +402,12 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     }
     deviceAlertsEnabled.current = true;
     setDeviceAlertsOn(true);
-    let backgroundPush = false;
-    try {
-      if ("serviceWorker" in navigator && "PushManager" in window) {
-        const reg = (await navigator.serviceWorker.register("/sw.js")) && (await navigator.serviceWorker.ready);
-        const keyResp = await apiData<{ public_key: string }>("/api/v1/push/public-key").catch(() => null);
-        if (keyResp?.public_key) {
-          const base64 = keyResp.public_key.replace(/-/g, "+").replace(/_/g, "/");
-          const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
-          const appKey = Uint8Array.from(atob(padded), (ch) => ch.charCodeAt(0));
-          const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey }));
-          await apiData("/api/v1/push/subscriptions", { method: "POST", body: JSON.stringify(sub.toJSON()) });
-          backgroundPush = true;
-        }
-      }
-    } catch { /* Foreground notifications and buzzer remain active even if background push is unconfigured. */ }
+    const pushResult = await syncPushSubscription({ silent: true });
     setDeviceMessage(
       `${played ? "12-second buzzer started." : "Buzzer did not start; check device media volume and browser sound settings."} ${
-        backgroundPush
+        pushResult.ok
           ? "Background phone push alerts are enabled — you will be alerted even when the tab is closed."
-          : "Phone notifications are enabled while Surakshit SOS is open. On iPhone, tap Share → Add to Home Screen for lock-screen push."
+          : `Phone notifications are enabled while Surakshit SOS is open. (${pushResult.reason ?? "Background push unavailable."})`
       }`,
     );
     await showDeviceNotification({ id: "test", notice_id: "safesos-test", status: "test", created_at: new Date().toISOString(), title: "Surakshit SOS device alerts enabled", body: "New verified reports and emergency buzzers will appear here." });
@@ -407,8 +453,48 @@ export function NotificationInbox({ userId }: { userId?: string }) {
 
   const visibleItems = items.filter((item) => !dismissedIds.includes(item.notice_id));
   const unread = visibleItems.filter((item) => !readIds.includes(item.id)).length;
+  const popupSource = livePopup ? sourceLink(livePopup.source_summary) : null;
 
-  return <section aria-label="Safety notifications" aria-live="polite" className="mx-auto w-full max-w-[1500px] px-4 pt-4 sm:px-7 2xl:px-10">
+  return <>
+    {livePopup ? (
+      <div
+        role="alert"
+        aria-live="assertive"
+        className="fixed inset-x-3 top-3 z-50 mx-auto max-w-lg rounded-lg border border-destructive bg-background p-4 shadow-2xl sm:left-auto sm:right-4 sm:top-4 sm:inset-x-auto sm:w-full"
+      >
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 animate-pulse items-center justify-center rounded-lg bg-destructive text-white">
+            <BellRing aria-hidden="true" className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold uppercase tracking-wider text-destructive">Live Emergency Alert</p>
+            <h3 className="mt-0.5 break-words text-base font-semibold leading-snug">{livePopup.title}</h3>
+            <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground">{livePopup.body}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {popupSource ? (
+                <a
+                  href={popupSource.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-destructive px-3 text-xs font-semibold text-white hover:bg-destructive/90"
+                >
+                  Open details <ExternalLink aria-hidden="true" className="size-3.5" />
+                </a>
+              ) : null}
+              {buzzerPlaying ? (
+                <Button type="button" variant="outline" size="sm" className="min-h-9" onClick={stopBuzzer}>
+                  Stop buzzer
+                </Button>
+              ) : null}
+              <Button type="button" variant="ghost" size="sm" className="min-h-9" onClick={() => setLivePopup(null)}>
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    ) : null}
+    <section aria-label="Safety notifications" aria-live="polite" className="mx-auto w-full max-w-[1500px] px-4 pt-4 sm:px-7 2xl:px-10">
     <Card className="rounded-2xl border-border shadow-none">
       <CardContent className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -460,5 +546,6 @@ export function NotificationInbox({ userId }: { userId?: string }) {
         })}</ul> : <p className="mt-4 text-sm text-muted-foreground">No active alerts yet.</p>}
       </CardContent>
     </Card>
-  </section>;
+  </section>
+  </>;
 }

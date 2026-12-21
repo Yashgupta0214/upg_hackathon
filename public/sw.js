@@ -19,6 +19,9 @@ self.addEventListener("push", (event) => {
   const options = {
     body: typeof payload.body === "string" ? payload.body.slice(0, 500) : "Open Surakshit SOS to view the latest safety notice.",
     tag: typeof payload.tag === "string" ? payload.tag.slice(0, 120) : "safesos-notice",
+    renotify: true,
+    requireInteraction: true,
+    vibrate: [300, 150, 300, 150, 300],
     data: { url: safeNotificationUrl(payload.url) },
     icon: "/icon.svg",
     badge: "/icon.svg",

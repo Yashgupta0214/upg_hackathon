@@ -259,7 +259,14 @@ function LiveBuzzerPanel({ onSent }: { onSent: () => void | Promise<void> }) {
     setStatus("");
     setError("");
     try {
-      const result = await apiData<{ notice_id: string; link: string; registered_accounts: number; audience: string }>("/api/v1/admin/buzzer", {
+      const result = await apiData<{
+        notice_id: string;
+        link: string;
+        registered_accounts: number;
+        audience: string;
+        push_configured?: boolean;
+        push_subscribers?: number;
+      }>("/api/v1/admin/buzzer", {
         method: "POST",
         body: JSON.stringify({
           title: title.trim(),
@@ -271,8 +278,15 @@ function LiveBuzzerPanel({ onSent }: { onSent: () => void | Promise<void> }) {
           ...(sourceUrl.trim() ? { source_url: sourceUrl.trim() } : {}),
         }),
       });
+      const pushNote = result.push_configured === false
+        ? " Note: server push keys are incomplete — only open tabs will alert."
+        : typeof result.push_subscribers === "number"
+          ? result.push_subscribers > 0
+            ? ` Background phone push queued for ${result.push_subscribers} device${result.push_subscribers === 1 ? "" : "s"}.`
+            : " Note: 0 devices have registered for background push yet (open Surakshit SOS and click Enable device alerts on each phone)."
+          : "";
       const statusByAudience: Record<string, string> = {
-        everyone: `Live buzzer broadcast sent! All open devices (plus Police & Fire) will buzz within 5 seconds with details and link (${result.link}).`,
+        everyone: `Live buzzer broadcast sent! Open devices will buzz instantly with details and link (${result.link}).${pushNote}`,
         police_and_fire: `Dispatch sent to Police & Fire only. They can view it immediately in the responder desk (${result.link}).`,
         police: `Dispatch sent to Police only. It is queued for the Police desk (${result.link}).`,
         fire: `Dispatch sent to Fire Dept only. It is queued for the Fire Dept desk (${result.link}).`,

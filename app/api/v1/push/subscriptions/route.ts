@@ -9,13 +9,22 @@ export const runtime = "nodejs";
 const PUBLIC_PUSH_EMAIL = "public-push@safesos.local";
 const schema = z.object({
   endpoint: z.string().url().max(2048),
-  keys: z.object({ p256dh: z.string().min(32).max(256), auth: z.string().min(16).max(256) }).strict(),
-}).strict();
+  expirationTime: z.number().nullable().optional(),
+  keys: z.object({ p256dh: z.string().min(32).max(256), auth: z.string().min(16).max(256) }),
+});
 
 function safePushEndpoint(value: string) {
   try {
     const url = new URL(value);
-    const allowedHosts = ["fcm.googleapis.com", "android.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com", "web.push.apple.com", "notify.windows.com"];
+    const allowedHosts = [
+      "fcm.googleapis.com",
+      "android.googleapis.com",
+      "updates.push.services.mozilla.com",
+      "push.services.mozilla.com",
+      "web.push.apple.com",
+      "notify.windows.com",
+      "wns.windows.com",
+    ];
     return url.protocol === "https:" && !url.username && !url.password && allowedHosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
   } catch { return false; }
 }
