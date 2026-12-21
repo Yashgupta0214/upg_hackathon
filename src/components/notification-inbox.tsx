@@ -203,7 +203,7 @@ export function NotificationInbox({ userId }: { userId?: string }) {
             {buzzerPlaying ? <Button type="button" variant="destructive" className="min-h-11" onClick={stopBuzzer}>Stop buzzer</Button> : null}
           </div>
         </div>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">Each new notice triggers a continuous 12-second buzzer and device notification. Keep SafeSOS open; remote push delivery is not connected yet. You can stop the buzzer early.</p>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">Each new notice triggers a continuous 12-second buzzer and device notification while this page is open. For alerts while SafeSOS is closed, enable Browser alerts in Account settings; push needs VAPID configuration and the private worker. You can stop the buzzer early.</p>
         {deviceMessage ? <p role="status" className="mt-2 text-sm text-muted-foreground">{deviceMessage}</p> : null}
         {message ? <p role="status" className="mt-3 text-sm text-destructive">{message}</p> : null}
         {items.length ? <ul className="mt-4 divide-y divide-border border-t border-border">{items.slice(0, 5).map((item) => {
