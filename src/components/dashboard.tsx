@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   Activity,
+  AlertTriangle,
   ArrowUpRight,
   Bell,
   Building2,
@@ -53,6 +54,8 @@ import { loadResidentData, presetAreas, type ResidentLocation } from "@/lib/resi
 import { GroundedHelp } from "@/components/grounded-help";
 import { MapPreview } from "@/components/map-preview";
 import { NotificationInbox } from "@/components/notification-inbox";
+
+const AQI_ALERT_THRESHOLD = 250;
 
 const navigation = [
   { href: "#overview", key: "overview", icon: Activity },
@@ -170,7 +173,7 @@ export function Dashboard() {
         setLocating(false);
         if (!silent) setLocationNote("Location permission denied. Showing the selected area instead.");
       },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300_000 },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60_000 },
     );
   }
 
@@ -214,12 +217,22 @@ export function Dashboard() {
   const liveRegion = feed?.live?.location.region || (activeLocation.isGps ? "Current location" : area.region);
   const liveWeather = feed?.live?.weather ?? null;
   const liveAqi = feed?.live?.air_quality ?? null;
+  const isSevereAqi = liveAqi?.us_aqi != null && liveAqi.us_aqi > AQI_ALERT_THRESHOLD;
+  const aqiAlertPayload = isSevereAqi && liveAqi?.us_aqi != null
+    ? {
+        aqi: liveAqi.us_aqi,
+        band: liveAqi.band,
+        pm2_5: liveAqi.pm2_5,
+        areaLabel: liveLabel,
+        locationKey: activeLocation.key,
+      }
+    : null;
   const liveArea = {
     ...area,
     label: liveLabel,
     region: liveRegion,
     introduction: liveWeather || liveAqi
-      ? `Real-time conditions for ${liveLabel} from Open-Meteo, combined with active Surakshit SOS alerts and verified resources within 25 km.`
+      ? `Real-time conditions for ${liveLabel} from Open-Meteo, combined with active Surakshit SOS alerts within 25 km and help locations within 3 km.`
       : `Loading live weather, air quality, and nearby Surakshit SOS alerts for ${liveLabel}.`,
   };
   const metrics = [
@@ -406,7 +419,7 @@ export function Dashboard() {
             </nav>
           </header>
 
-          <NotificationInbox userId={profile?.id} />
+          <NotificationInbox userId={profile?.id} aqiAlert={aqiAlertPayload} />
 
           {locationNote ? <p role="status" className="mx-4 mt-3 rounded-xl border border-border bg-card px-4 py-2 text-xs text-muted-foreground sm:mx-7 2xl:mx-10">{locationNote}</p> : null}
           <DemoNotice label={feed?.live ? "Live" : feed?.apiConnected ? "API connected" : feed?.cachedAt ? "Saved snapshot" : "Loading…"} message={feed?.live ? `${liveLabel}${feed.live.fetched_at ? ` · updated ${formatDate(feed.live.fetched_at)}` : ""}` : feed?.cachedAt ? `Saved ${formatDate(feed.cachedAt)} · may be outdated` : "Loading live data…"} />
@@ -422,17 +435,50 @@ export function Dashboard() {
                 <Badge variant="outline" className="border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">{feed?.live ? "Live · Open-Meteo" : "Checking live feeds"}</Badge>
               </div>
 
+              {isSevereAqi && liveAqi?.us_aqi != null ? (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3.5 text-foreground sm:px-5"
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-destructive text-white">
+                    <AlertTriangle aria-hidden="true" className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-destructive">
+                      Severe air quality alert — US AQI {liveAqi.us_aqi} ({liveAqi.band})
+                    </p>
+                    <p className="mt-0.5 text-xs leading-5 text-foreground/85 sm:text-sm">
+                      {liveLabel}
+                      {liveAqi.pm2_5 != null ? ` · PM2.5 ${liveAqi.pm2_5} µg/m³` : ""}
+                      {" · "}Stay indoors, keep windows closed, wear an N95 mask outdoors, and limit exertion.{" "}
+                      <a href="tel:112" className="font-semibold text-destructive underline underline-offset-2">
+                        Call 112
+                      </a>{" "}
+                      if experiencing severe breathing difficulty.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
               <dl className="mt-5 grid overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-3">
                 {metrics.map((metric, index) => {
                   const Icon = metricIcons[metric.kind];
+                  const isSevereMetric = metric.kind === "air" && isSevereAqi;
                   return (
-                    <div key={metric.label} className={`flex items-center gap-3 px-4 py-4 sm:px-5 ${index > 0 ? "border-t sm:border-l sm:border-t-0" : ""}`}>
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><Icon aria-hidden="true" className="size-4" /></span>
+                    <div
+                      key={metric.label}
+                      className={`flex items-center gap-3 px-4 py-4 sm:px-5 ${index > 0 ? "border-t sm:border-l sm:border-t-0" : ""} ${isSevereMetric ? "bg-destructive/5 ring-1 ring-inset ring-destructive/40" : ""}`}
+                    >
+                      <span
+                        className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${isSevereMetric ? "bg-destructive/15 text-destructive" : "bg-secondary text-primary"}`}
+                      >
+                        <Icon aria-hidden="true" className="size-4" />
+                      </span>
                       <div className="min-w-0">
-                        <dt className="text-xs font-medium text-muted-foreground">{metric.label}</dt>
+                        <dt className={`text-xs font-medium ${isSevereMetric ? "text-destructive" : "text-muted-foreground"}`}>{metric.label}</dt>
                         <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                          <span className="text-xl font-semibold tracking-[-0.03em] text-foreground">{metric.value}</span>
-                          <span className="text-xs text-muted-foreground">{metric.note}</span>
+                          <span className={`text-xl font-semibold tracking-[-0.03em] ${isSevereMetric ? "text-destructive" : "text-foreground"}`}>{metric.value}</span>
+                          <span className={`text-xs ${isSevereMetric ? "text-destructive/85" : "text-muted-foreground"}`}>{metric.note}</span>
                         </dd>
                       </div>
                     </div>

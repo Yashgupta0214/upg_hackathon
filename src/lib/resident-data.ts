@@ -2,7 +2,18 @@ import type { DemoAlert, DemoResource, AreaKey } from "@/lib/demo-data";
 import { apiData, formatDate } from "@/lib/api-client";
 
 type ApiAlert = { id: string; hazard_type: string; headline: string; description?: string | null; instruction?: string | null; issuer?: string | null; source_url?: string | null; status: string; issued_at?: string | null; expires_at?: string | null; updated_at?: string | null };
-type ApiResource = { id: string; name: string; resource_type: string; address?: string | null; availability: string; availability_note?: string | null; last_verified_at?: string | null; updated_at?: string | null };
+type ApiResource = {
+  id: string;
+  name: string;
+  resource_type: string;
+  address?: string | null;
+  availability: string;
+  availability_note?: string | null;
+  last_verified_at?: string | null;
+  updated_at?: string | null;
+  distance_m?: number | null;
+  geometry?: { type: string; coordinates: unknown } | null;
+};
 export type SafetyObservation = { metric: string; value_numeric?: number | null; value_text?: string | null; unit?: string | null; observed_at?: string | null; station?: string | null; source_url?: string | null; is_test?: boolean };
 export type MapFeature = { id?: string; geometry?: { type: string; coordinates: unknown }; properties?: { headline?: string; hazard_type?: string; severity?: string } };
 export type MapConfig = { tile_url: string; attribution: string; attribution_url: string };
@@ -61,6 +72,7 @@ export type LiveNearbyResource = {
   address: string;
   latitude: number;
   longitude: number;
+  distance_km?: number;
   source: string;
 };
 
@@ -153,6 +165,44 @@ export const presetAreas: Record<AreaKey, ResidentLocation> = {
   "north-maharashtra": { key: "north-maharashtra", lat: 20.0063, lon: 73.7900, fallbackLabel: "North Maharashtra", isGps: false },
 };
 
+const MAX_RESOURCE_RADIUS_KM = 3;
+
+function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function dbResourceDistanceKm(resource: ApiResource, originLat: number, originLon: number): number | undefined {
+  if (resource.distance_m != null) {
+    const meters = Number(resource.distance_m);
+    if (Number.isFinite(meters) && meters >= 0) return meters / 1000;
+  }
+  const coords = resource.geometry?.type === "Point" && Array.isArray(resource.geometry.coordinates)
+    ? resource.geometry.coordinates
+    : null;
+  if (coords && coords.length >= 2) {
+    const lon = Number(coords[0]);
+    const lat = Number(coords[1]);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) return distanceKm(originLat, originLon, lat, lon);
+  }
+  return undefined;
+}
+
+function osmResourceDistanceKm(item: LiveNearbyResource, originLat: number, originLon: number): number | undefined {
+  if (Number.isFinite(item.latitude) && Number.isFinite(item.longitude)) {
+    return distanceKm(originLat, originLon, item.latitude, item.longitude);
+  }
+  if (typeof item.distance_km === "number" && Number.isFinite(item.distance_km) && item.distance_km >= 0) {
+    return item.distance_km;
+  }
+  return undefined;
+}
+
 function bboxAround(lat: number, lon: number, deltaDeg = 0.25): { west: number; south: number; east: number; north: number; param: string } {
   const west = Math.max(-180, lon - deltaDeg);
   const east = Math.min(180, lon + deltaDeg);
@@ -165,7 +215,7 @@ export async function loadResidentData(location: ResidentLocation): Promise<Resi
   const bounds = bboxAround(location.lat, location.lon, 0.25);
   try {
     const [dashboard, alertData, map, mapConfig, live] = await Promise.all([
-      apiData<ApiDashboard>(`/api/v1/dashboard?lat=${location.lat}&lon=${location.lon}&radius_m=25000`),
+      apiData<ApiDashboard>(`/api/v1/dashboard?lat=${location.lat}&lon=${location.lon}&radius_m=25000&resource_radius_m=3000`),
       apiData<ApiAlert[]>(`/api/v1/alerts?bbox=${bounds.param}&limit=100`).catch(() => []),
       apiData<{ features: MapFeature[] }>(`/api/v1/map/features?west=${bounds.west.toFixed(4)}&south=${bounds.south.toFixed(4)}&east=${bounds.east.toFixed(4)}&north=${bounds.north.toFixed(4)}`).catch(() => ({ features: [] })),
       apiData<MapConfig>("/api/v1/map/config").catch(() => null),
@@ -261,19 +311,29 @@ export async function loadResidentData(location: ResidentLocation): Promise<Resi
           severity: "moderate",
         },
       }));
-    const dbResources = dashboard.resources.map((resource) => ({
-      id: resource.id,
-      name: resource.name,
-      kind: resource.resource_type.includes("water") ? "water" as const : resource.resource_type.includes("cool") ? "cooling" as const : "shelter" as const,
-      area: resource.address || "Address not provided",
-      availability: resource.availability === "available" ? "Available" as const : resource.availability === "limited" ? "Limited" as const : resource.availability === "unavailable" ? "Unavailable" as const : "Needs recheck" as const,
-      lastChecked: formatDate(resource.last_verified_at),
-      trust: resource.last_verified_at ? "verified" as const : "stale" as const,
-    }));
+    const dbResources: DemoResource[] = dashboard.resources.flatMap((resource) => {
+      const dist = dbResourceDistanceKm(resource, location.lat, location.lon);
+      if (dist !== undefined && dist > MAX_RESOURCE_RADIUS_KM) return [];
+      return [{
+        id: resource.id,
+        name: resource.name,
+        kind: resource.resource_type.includes("water") ? "water" as const : resource.resource_type.includes("cool") ? "cooling" as const : "shelter" as const,
+        area: resource.address || "Address not provided",
+        availability: resource.availability === "available" ? "Available" as const : resource.availability === "limited" ? "Limited" as const : resource.availability === "unavailable" ? "Unavailable" as const : "Needs recheck" as const,
+        lastChecked: formatDate(resource.last_verified_at),
+        trust: resource.last_verified_at ? "verified" as const : "stale" as const,
+        distanceKm: dist !== undefined ? Number(dist.toFixed(1)) : undefined,
+      }];
+    });
     const seenResourceNames = new Set(dbResources.map((item) => item.name.toLowerCase()));
-    const osmResources = (live?.nearby_resources ?? [])
-      .filter((item) => !seenResourceNames.has(item.name.toLowerCase()))
-      .map((item) => ({
+    const nearbyOsm = (live?.nearby_resources ?? []).flatMap((item) => {
+      const dist = osmResourceDistanceKm(item, location.lat, location.lon);
+      if (dist !== undefined && dist > MAX_RESOURCE_RADIUS_KM) return [];
+      return [{ item, dist }];
+    });
+    const osmResources: DemoResource[] = nearbyOsm
+      .filter(({ item }) => !seenResourceNames.has(item.name.toLowerCase()))
+      .map(({ item, dist }) => ({
         id: item.id,
         name: item.name,
         kind: item.resource_type === "water_point" ? "water" as const : "shelter" as const,
@@ -281,13 +341,21 @@ export async function loadResidentData(location: ResidentLocation): Promise<Resi
         availability: "Needs recheck" as const,
         lastChecked: "OpenStreetMap",
         trust: "unverified" as const,
+        distanceKm: dist !== undefined ? Number(dist.toFixed(1)) : undefined,
       }));
-    const resources = [...dbResources, ...osmResources];
-    const osmFeatures: MapFeature[] = (live?.nearby_resources ?? []).map((item) => ({
-      id: item.id,
-      geometry: { type: "Point", coordinates: [item.longitude, item.latitude] },
-      properties: { headline: `${item.name} (${item.resource_type.replaceAll("_", " ")})`, hazard_type: item.resource_type },
-    }));
+    const resources = [...dbResources, ...osmResources].sort((a, b) => {
+      if (a.distanceKm == null && b.distanceKm == null) return 0;
+      if (a.distanceKm == null) return 1;
+      if (b.distanceKm == null) return -1;
+      return a.distanceKm - b.distanceKm;
+    });
+    const osmFeatures: MapFeature[] = nearbyOsm
+      .filter(({ item, dist }) => dist !== undefined && dist <= MAX_RESOURCE_RADIUS_KM && Number.isFinite(item.latitude) && Number.isFinite(item.longitude))
+      .map(({ item }) => ({
+        id: item.id,
+        geometry: { type: "Point", coordinates: [item.longitude, item.latitude] },
+        properties: { headline: `${item.name} (${item.resource_type.replaceAll("_", " ")})`, hazard_type: item.resource_type },
+      }));
     const feed = {
       alerts: combinedAlerts,
       resources,

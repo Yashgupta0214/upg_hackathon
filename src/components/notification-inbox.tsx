@@ -34,7 +34,17 @@ function sourceLink(summary: unknown): { url: string; label: string } | null {
   return null;
 }
 
-export function NotificationInbox({ userId }: { userId?: string }) {
+export type AqiAlertInput = {
+  aqi: number;
+  band: string;
+  pm2_5?: number | null;
+  areaLabel: string;
+  locationKey: string;
+};
+
+const AQI_ALERT_THRESHOLD = 250;
+
+export function NotificationInbox({ userId, aqiAlert }: { userId?: string; aqiAlert?: AqiAlertInput | null }) {
   const [items, setItems] = useState<Notification[]>([]);
   const [message, setMessage] = useState("");
   const [soundOn, setSoundOn] = useState(false);
@@ -369,6 +379,62 @@ export function NotificationInbox({ userId }: { userId?: string }) {
       stream?.close();
     };
   }, [buzz, showDeviceNotification, userId]);
+
+  // Automatic severe AQI > 250 alert (deduplicated per location + UTC hour).
+  const aqiValue = aqiAlert?.aqi ?? null;
+  const aqiBand = aqiAlert?.band ?? "";
+  const aqiPm25 = aqiAlert?.pm2_5 ?? null;
+  const aqiAreaLabel = aqiAlert?.areaLabel ?? "";
+  const aqiLocationKey = aqiAlert?.locationKey ?? "";
+
+  useEffect(() => {
+    if (aqiValue == null || aqiValue <= AQI_ALERT_THRESHOLD || !aqiLocationKey) return;
+    const nowDate = new Date();
+    const hourBucket = nowDate.toISOString().slice(0, 13); // YYYY-MM-DDTHH
+    const noticeId = `auto-aqi-${aqiLocationKey}-${hourBucket}`;
+    const dismissedKey = `safesos-alert-dismissed:${userId ?? "public"}`;
+    const alertedKey = `safesos-alerted-ids:${userId ?? "public"}`;
+
+    let storedDismissed: string[] = [];
+    let storedAlerted: string[] = [];
+    try {
+      storedDismissed = JSON.parse(window.localStorage.getItem(dismissedKey) ?? "[]") as string[];
+      storedAlerted = JSON.parse(window.localStorage.getItem(alertedKey) ?? "[]") as string[];
+    } catch { /* Ignore storage errors. */ }
+
+    const isDismissed = dismissedIdsRef.current.has(noticeId) || storedDismissed.includes(noticeId);
+    if (isDismissed) return;
+
+    const pmPart = aqiPm25 != null ? ` · PM2.5 ${aqiPm25} µg/m³` : "";
+    const syntheticItem: Notification = {
+      id: noticeId,
+      notice_id: noticeId,
+      status: "severe_aqi",
+      created_at: nowDate.toISOString(),
+      title: `Severe AQI Alert (${aqiValue}) — ${aqiAreaLabel}`,
+      body: `US AQI ${aqiValue} (${aqiBand})${pmPart} in ${aqiAreaLabel}. Stay indoors, keep windows closed, wear an N95 mask outdoors, and limit exertion. Call 112 for severe breathing emergencies.`,
+      source_summary: [{ title: "Open-Meteo Air Quality", source_url: "https://open-meteo.com/en/docs/air-quality-api" }],
+    };
+
+    const isAlreadyAlerted = alertedIdsRef.current.has(noticeId) || storedAlerted.includes(noticeId);
+
+    setItems((current) => {
+      if (current.some((item) => item.notice_id === noticeId)) return current;
+      return [syntheticItem, ...current];
+    });
+
+    if (isAlreadyAlerted) return;
+
+    const mergedAlerted = Array.from(new Set([...storedAlerted, ...alertedIdsRef.current, noticeId])).slice(-100);
+    alertedIdsRef.current = new Set(mergedAlerted);
+    try { window.localStorage.setItem(alertedKey, JSON.stringify(mergedAlerted)); } catch { /* Ignore storage errors. */ }
+
+    setLivePopup(syntheticItem);
+    if (soundEnabled.current) void buzz();
+    if (deviceAlertsEnabled.current || (typeof window !== "undefined" && "Notification" in window && window.Notification.permission === "granted")) {
+      void showDeviceNotification(syntheticItem);
+    }
+  }, [aqiValue, aqiBand, aqiPm25, aqiAreaLabel, aqiLocationKey, buzz, showDeviceNotification, userId]);
 
   async function enableDeviceAlerts() {
     setDeviceMessage("");

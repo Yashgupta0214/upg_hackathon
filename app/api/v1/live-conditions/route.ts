@@ -16,16 +16,29 @@ type NearbyResource = {
   address: string;
   latitude: number;
   longitude: number;
+  distance_km: number;
   source: "OpenStreetMap";
 };
 
+const MAX_RESOURCE_RADIUS_KM = 3;
 const CACHE_TTL_MS = 10 * 60 * 1_000;
 const LIVE_CONDITIONS_CACHE_TTL_MS = 2 * 60 * 1_000;
 const MAX_LIVE_CONDITIONS_CACHE_ENTRIES = 100;
+const USER_AGENT = "SurakshitSOS/1.0 (+https://upghackathon-production.up.railway.app)";
 const cacheStore = globalThis as typeof globalThis & {
   safeSOSNearbyCache?: Map<string, { expiresAt: number; resources: NearbyResource[] }>;
   safeSOSLiveConditionsCache?: Map<string, { expiresAt: number; data: unknown }>;
 };
+
+function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 function weatherLabel(code: number | null | undefined): string {
   if (code == null) return "Current reading";
@@ -74,14 +87,21 @@ type NominatimItem = {
 };
 
 async function fetchNearbyResources(lat: number, lon: number): Promise<NearbyResource[]> {
-  const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const cacheKey = `${lat.toFixed(3)},${lon.toFixed(3)}`;
   const cache = (cacheStore.safeSOSNearbyCache ??= new Map());
   const cached = cache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.resources;
 
-  const delta = 0.08; // ~9 km around the user
-  const viewbox = `${(lon - delta).toFixed(4)},${(lat + delta).toFixed(4)},${(lon + delta).toFixed(4)},${(lat - delta).toFixed(4)}`;
-  const headers = { "User-Agent": "SafeSOS/1.0 (+https://upghackathon-production.up.railway.app)" };
+  const boxRadiusKm = 3.5;
+  const latDelta = boxRadiusKm / 111.32;
+  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+  const lonDelta = boxRadiusKm / (111.32 * cosLat);
+  const west = Math.max(-180, lon - lonDelta);
+  const east = Math.min(180, lon + lonDelta);
+  const south = Math.max(-90, lat - latDelta);
+  const north = Math.min(90, lat + latDelta);
+  const viewbox = `${west.toFixed(4)},${north.toFixed(4)},${east.toFixed(4)},${south.toFixed(4)}`;
+  const headers = { "User-Agent": USER_AGENT };
   const queries: Array<{ term: string; type: NearbyResource["resource_type"] }> = [
     { term: "hospital", type: "hospital" },
     { term: "police", type: "police" },
@@ -90,7 +110,7 @@ async function fetchNearbyResources(lat: number, lon: number): Promise<NearbyRes
 
   const results = await Promise.all(
     queries.map(async ({ term, type }) => {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(term)}&viewbox=${viewbox}&bounded=1&limit=4`;
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(term)}&viewbox=${viewbox}&bounded=1&limit=10`;
       const rows = (await fetchJson<NominatimItem[]>(url, headers, 4000)) ?? [];
       return rows
         .map((item): NearbyResource | null => {
@@ -98,6 +118,8 @@ async function fetchNearbyResources(lat: number, lon: number): Promise<NearbyRes
           const itemLat = Number(item.lat);
           const itemLon = Number(item.lon);
           if (!name || !Number.isFinite(itemLat) || !Number.isFinite(itemLon)) return null;
+          const dist = distanceKm(lat, lon, itemLat, itemLon);
+          if (dist > MAX_RESOURCE_RADIUS_KM) return null;
           const shortAddress = (item.display_name ?? "")
             .split(",")
             .slice(1, 4)
@@ -111,6 +133,7 @@ async function fetchNearbyResources(lat: number, lon: number): Promise<NearbyRes
             address: shortAddress || "Address on OpenStreetMap",
             latitude: itemLat,
             longitude: itemLon,
+            distance_km: Number(dist.toFixed(1)),
             source: "OpenStreetMap",
           };
         })
@@ -121,9 +144,14 @@ async function fetchNearbyResources(lat: number, lon: number): Promise<NearbyRes
   const dedup = new Map<string, NearbyResource>();
   for (const item of results.flat()) {
     const key = item.name.toLowerCase();
-    if (!dedup.has(key)) dedup.set(key, item);
+    const existing = dedup.get(key);
+    if (!existing || item.distance_km < existing.distance_km) {
+      dedup.set(key, item);
+    }
   }
-  const resources = Array.from(dedup.values()).slice(0, 12);
+  const resources = Array.from(dedup.values())
+    .sort((a, b) => a.distance_km - b.distance_km || a.name.localeCompare(b.name))
+    .slice(0, 12);
   if (resources.length > 0) {
     cache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, resources });
   }
@@ -134,7 +162,7 @@ export async function GET(request: NextRequest) {
   const parsed = querySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return errorResponse(400, "INVALID_QUERY", "Provide valid lat and lon.");
   const { lat, lon } = parsed.data;
-  const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const cacheKey = `${lat.toFixed(3)},${lon.toFixed(3)}`;
   const liveCache = (cacheStore.safeSOSLiveConditionsCache ??= new Map());
   const cached = liveCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
@@ -190,7 +218,7 @@ export async function GET(request: NextRequest) {
   const [weather, aqi, geo, nearbyResources] = await Promise.all([
     fetchJson<WeatherResp>(weatherUrl),
     fetchJson<AqiResp>(aqiUrl),
-    fetchJson<GeoResp>(geoUrl, { "User-Agent": "SafeSOS/1.0 (+https://upghackathon-production.up.railway.app)" }),
+    fetchJson<GeoResp>(geoUrl, { "User-Agent": USER_AGENT }),
     fetchNearbyResources(lat, lon),
   ]);
 

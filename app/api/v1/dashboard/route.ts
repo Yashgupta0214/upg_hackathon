@@ -8,6 +8,7 @@ const query = z.object({
   lat: z.coerce.number().min(-90).max(90),
   lon: z.coerce.number().min(-180).max(180),
   radius_m: z.coerce.number().min(100).max(50000).default(5000),
+  resource_radius_m: z.coerce.number().min(100).max(50000).default(3000),
 });
 const center = "ST_SetSRID(ST_MakePoint($1,$2),4326)::geography";
 const DASHBOARD_CACHE_TTL_MS = 3_000;
@@ -20,9 +21,9 @@ export const runtime = "nodejs";
 export async function GET(request: NextRequest) {
   const parsed = query.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return errorResponse(400, "INVALID_QUERY", "Provide valid lat and lon.");
-  const { lat, lon, radius_m } = parsed.data;
+  const { lat, lon, radius_m, resource_radius_m } = parsed.data;
   const demoMode = process.env.DEMO_MODE === "true";
-  const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)},${radius_m},${demoMode}`;
+  const cacheKey = `${lat.toFixed(3)},${lon.toFixed(3)},${radius_m},${resource_radius_m},${demoMode}`;
   const cache = (cacheStore.safeSOSDashboardCache ??= new Map());
   const cached = cache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
@@ -30,6 +31,7 @@ export async function GET(request: NextRequest) {
   }
   if (cached) cache.delete(cacheKey);
   const nearby = [lon, lat, radius_m];
+  const nearbyResources = [lon, lat, resource_radius_m];
   try {
     const pool = database();
     const [alerts, resources, observations, verifiedReports, broadcasts] = await Promise.all([
@@ -39,9 +41,10 @@ export async function GET(request: NextRequest) {
                     AND ST_DWithin(geometry,${center},$3)
                   ORDER BY issued_at DESC NULLS LAST LIMIT 50`, nearby),
       pool.query(`SELECT id,name,resource_type,address,availability,last_verified_at,
+                         ST_Distance(geom,${center}) AS distance_m,
                          ST_AsGeoJSON(geom::geometry)::json AS geometry
                   FROM resources WHERE is_active AND ST_DWithin(geom,${center},$3)
-                  ORDER BY name LIMIT 50`, nearby),
+                  ORDER BY distance_m ASC, name LIMIT 50`, nearbyResources),
       pool.query(`SELECT DISTINCT ON (o.metric) o.metric,o.value_numeric,o.value_text,o.unit,
                          o.category,o.observed_at,o.fetched_at,
                          o.metadata->>'station' AS station,
@@ -78,6 +81,7 @@ export async function GET(request: NextRequest) {
       broadcasts: broadcasts.rows,
       center: { latitude: lat, longitude: lon },
       radius_m,
+      resource_radius_m,
     };
     cache.delete(cacheKey);
     while (cache.size >= MAX_DASHBOARD_CACHE_ENTRIES) {

@@ -27,6 +27,7 @@ export type DemoResource = {
   availability: "Available" | "Limited" | "Unavailable" | "Needs recheck";
   lastChecked: string;
   trust: TrustState;
+  distanceKm?: number;
 };
 
 export type DemoArea = {

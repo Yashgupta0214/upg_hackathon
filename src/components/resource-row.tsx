@@ -35,6 +35,11 @@ export function ResourceRow({ resource }: { resource: DemoResource }) {
         <p className="mt-1 text-xs leading-5 text-muted-foreground">{resource.area}</p>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <span className={availabilityStyles[resource.availability]}>{resource.availability}</span>
+          {resource.distanceKm != null ? (
+            <span className="font-medium tabular-nums text-foreground">
+              {resource.distanceKm < 0.1 ? "<0.1" : resource.distanceKm.toFixed(1)} km away
+            </span>
+          ) : null}
           <span className="text-muted-foreground">Checked {resource.lastChecked}</span>
         </div>
       </div>
