@@ -10,7 +10,9 @@ export async function GET() {
       `SELECT id, id AS notice_id, status, created_at, title, body, language, expires_at, source_summary
          FROM notices
         WHERE is_test = false
-        AND status = 'published'
+        WHERE is_test = false
+          AND notice_type <> 'responder_dispatch'
+          AND status IN ('approved', 'queued', 'published')
           AND (expires_at IS NULL OR expires_at > now())
         ORDER BY COALESCE(published_at, approved_at, created_at) DESC, id
         LIMIT 20`,

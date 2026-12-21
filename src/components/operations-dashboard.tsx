@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Activity, ArrowLeft, Bell, BellRing, Bot, ClipboardCheck, FileWarning, ShieldCheck } from "lucide-react";
+import { Activity, ArrowLeft, Bell, BellRing, Bot, ClipboardCheck, FileWarning, ShieldCheck, Siren } from "lucide-react";
 import { apiData, ApiError, formatDate, isOperator, isVerifier, type Profile } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -84,6 +84,18 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
       await apiData(path, { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The action could not be saved."); }
+  }
+
+  async function postOrThrow(path: string, body?: unknown) {
+    setError("");
+    try {
+      await apiData(path, { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      await load();
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "The action could not be saved.";
+      setError(message);
+      throw new Error(message);
+    }
   }
 
   async function runAgent(event: FormEvent<HTMLFormElement>) {
@@ -180,7 +192,7 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
   const sections = [{ id: "reports", label: "Reports", icon: FileWarning }, { id: "tasks", label: "Tasks", icon: ClipboardCheck }, { id: "notices", label: "Notices", icon: Bell }, { id: "agent", label: "Agent", icon: Bot }, ...(profile.role === "admin" || profile.role === "authority" ? [{ id: "system", label: "System", icon: Activity }] : [])];
   return (
     <div className="flex min-h-svh bg-background">
-      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r border-border bg-card px-4 py-6 lg:flex"><Link href="/" className="flex min-h-11 items-center gap-3 px-2"><span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground"><ShieldCheck className="size-5" /></span><span><b className="block text-sm">SafeSOS</b><small className="text-xs text-muted-foreground">{profile.role} workspace</small></span></Link><nav aria-label="Operations navigation" className="mt-7 space-y-1"><Link href="/" className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-muted-foreground hover:bg-muted"><ArrowLeft className="size-4" />Resident dashboard</Link><Link href="/verifier" aria-current={!isAdmin ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm ${!isAdmin ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><ShieldCheck className="size-4" />Verifier tasks</Link><Link href="/admin" aria-current={isAdmin ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm ${isAdmin ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><ClipboardCheck className="size-4" />Review desk</Link></nav><Link href="/account" className="mt-auto flex min-h-11 items-center rounded-xl border border-border px-3 text-sm text-muted-foreground hover:bg-muted">Account · {profile.display_name}</Link></aside>
+      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r border-border bg-card px-4 py-6 lg:flex"><Link href="/" className="flex min-h-11 items-center gap-3 px-2"><span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground"><ShieldCheck className="size-5" /></span><span><b className="block text-sm">SafeSOS</b><small className="text-xs text-muted-foreground">{profile.role} workspace</small></span></Link><nav aria-label="Operations navigation" className="mt-7 space-y-1"><Link href="/" className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-muted-foreground hover:bg-muted"><ArrowLeft className="size-4" />Resident dashboard</Link><Link href="/verifier" aria-current={!isAdmin ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm ${!isAdmin ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><ShieldCheck className="size-4" />Verifier tasks</Link><Link href="/admin" aria-current={isAdmin ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm ${isAdmin ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><ClipboardCheck className="size-4" />Review desk</Link><Link href="/responder" className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-muted-foreground hover:bg-muted"><Siren className="size-4" />Police &amp; Fire</Link></nav><Link href="/account" className="mt-auto flex min-h-11 items-center rounded-xl border border-border px-3 text-sm text-muted-foreground hover:bg-muted">Account · {profile.display_name}</Link></aside>
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 border-b border-border bg-card/95 px-4 py-3 backdrop-blur sm:px-6"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">SafeSOS / {profile.role}</p><h1 className="mt-0.5 text-xl font-semibold tracking-tight sm:text-2xl">{isAdmin ? "Review desk" : "Verifier tasks"}</h1></div><div className="flex items-center gap-2"><Badge variant="outline" className="capitalize">{profile.role}</Badge><Button type="button" variant="outline" className="min-h-11" onClick={() => { void adminSignOut(); }}>Sign out</Button></div></div></header>
         <main className="mx-auto w-full max-w-[1500px] px-4 py-5 pb-24 sm:px-6 sm:py-7">
@@ -190,14 +202,14 @@ export function OperationsDashboard({ mode }: { mode: Mode }) {
             <LiveBuzzerPanel onSent={load} />
             <div className="mt-5 grid gap-3 sm:grid-cols-3"><Metric label="Reports needing review" value={reports.filter((item) => ["submitted", "under_review"].includes(item.report_status)).length} note="Unverified community submissions" /><Metric label="Verifier results" value={tasks.length} note="Awaiting coordinator review" /><Metric label="Notices" value={notices.length} note="Tracked through approval and queue" /></div>
             <nav aria-label="Review desk sections" className="mt-5 grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-4">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => setSection(id)} aria-current={section === id ? "page" : undefined} className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium ${section === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}><Icon className="size-4" />{label}</button>)}</nav>
-            {section === "reports" ? <section className="mt-5"><h2 className="sr-only">Community reports</h2><div className="grid gap-4 xl:grid-cols-2">{reports.map((report) => <ReportReviewCard key={report.id} report={report} verifiers={verifiers} onDecision={(body) => post(`/api/v1/admin/reports/${report.id}/decision`, body)} />)}{reports.length === 0 ? <Empty title="No community reports" note="New submissions will appear here for human review." /> : null}</div></section> : null}
+            {section === "reports" ? <section className="mt-5"><h2 className="sr-only">Community reports</h2><div className="grid gap-4 xl:grid-cols-2">{reports.map((report) => <ReportReviewCard key={report.id} report={report} verifiers={verifiers} onDecision={(body) => postOrThrow(`/api/v1/admin/reports/${report.id}/decision`, body)} />)}{reports.length === 0 ? <Empty title="No community reports" note="New submissions will appear here for human review." /> : null}</div></section> : null}
             {section === "tasks" ? <section className="mt-5 grid gap-4 xl:grid-cols-2">{tasks.map((task) => <TaskReviewCard key={task.id} task={task} onReview={(body) => post(`/api/v1/admin/tasks/${task.id}/review`, body)} />)}{tasks.length === 0 ? <Empty title="No submitted verifier results" note="Assigned checks appear here after a verifier sends an observation." /> : null}</section> : null}
             {section === "notices" ? <section className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"><NoticeComposer residents={residents} onCreate={(body) => post("/api/v1/admin/alerts/drafts", body)} /><div className="space-y-3"><div><h2 className="text-lg font-semibold">Notice workflow</h2><p className="mt-1 text-sm text-muted-foreground">A person must approve every local notice. Test notices cannot be delivered.</p></div>{notices.map((notice) => <NoticeCard key={notice.id} notice={notice} onAction={(action, reason) => post(`/api/v1/admin/alerts/${notice.id}/${action}`, action === "submit" ? undefined : { reason })} />)}{notices.length === 0 ? <Empty title="No notice drafts" note="Create a labelled draft to start the review workflow." /> : null}</div></section> : null}
             {section === "agent" ? <section className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"><Card className="h-fit rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><h2 className="text-lg font-semibold">Workflow assistant</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">The server agent can propose a human verifier task from approved evidence. It cannot verify reports, approve notices, or send alerts. Notice drafts stay unavailable until trusted target-area geometry is configured.</p><form className="mt-4 space-y-3" onSubmit={runAgent}><div className="space-y-2"><Label htmlFor="agent-objective">What should the agent review?</Label><Textarea id="agent-objective" value={agentObjective} onChange={(event) => setAgentObjective(event.target.value)} minLength={8} maxLength={2000} required className="min-h-28" /></div><Button disabled={agentBusy || agentObjective.trim().length < 8} className="min-h-11 w-full sm:w-auto"><Bot className="size-4" />{agentBusy ? "Reviewing evidence…" : "Run workflow assistant"}</Button></form></CardContent></Card><Card className="rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><h2 className="font-semibold">Agent result</h2>{agentResult ? <><Badge variant="outline" className="mt-3 capitalize">{agentResult.state.replaceAll("_", " ")}</Badge><p className="mt-3 text-sm leading-6">{agentResult.summary}</p><div className="mt-4 divide-y divide-border">{agentResult.actions.map((action) => <div key={action.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span>{action.kind.replaceAll("_", " ")}</span><Badge variant="outline" className="capitalize">{action.status}</Badge><code className="w-full break-all text-xs text-muted-foreground">{action.id}</code></div>)}</div>{agentResult.actions.some((action) => action.kind === "verification_task") ? <Link href="/verifier" className={`${buttonVariants({ variant: "outline" })} mt-3 min-h-11`}>Open verifier task workspace</Link> : null}</> : <p className="mt-3 text-sm leading-6 text-muted-foreground">Run the assistant to see its summary and any human review actions here. OpenRouter credentials and a current guidance review-age setting are required.</p>}</CardContent></Card></section> : null}
             {section === "system" ? <section className="mt-5 grid gap-4 xl:grid-cols-2"><Card className="rounded-2xl shadow-none"><CardContent className="p-5"><h2 className="font-semibold">Source health</h2><div className="mt-3 divide-y divide-border">{sources.map((source) => <div key={source.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><div className="text-sm font-medium">{source.name}</div><div className="text-xs text-muted-foreground">{source.source_type} · last success {formatDate(source.last_success_at)}</div></div><Badge variant="outline" className="capitalize">{source.enabled ? source.health_status : "disabled"}</Badge></div>)}{sources.length === 0 ? <p className="py-3 text-sm text-muted-foreground">No configured source records.</p> : null}</div></CardContent></Card><Card className="rounded-2xl shadow-none"><CardContent className="p-5"><h2 className="font-semibold">Audit trail</h2><div className="mt-3 divide-y divide-border">{audit.slice(0, 30).map((event) => <div key={event.id} className="py-3"><div className="flex flex-wrap justify-between gap-2"><span className="text-sm font-medium">{event.action.replaceAll(".", " · ")}</span><span className="text-xs text-muted-foreground">{formatDate(event.created_at)}</span></div><p className="mt-1 text-xs text-muted-foreground">{event.actor_type} · {event.entity_type} · {event.entity_id}</p>{event.reason ? <p className="mt-1 text-sm">{event.reason}</p> : null}</div>)}{audit.length === 0 ? <p className="py-3 text-sm text-muted-foreground">No audit events yet.</p> : null}</div></CardContent></Card></section> : null}
           </> : <section className="mt-4 grid gap-4 lg:grid-cols-2">{tasks.map((task) => <VerifierTaskCard key={task.id} task={task} currentUserId={profile.id} onAccept={() => post(`/api/v1/tasks/${task.id}/accept`, {})} onSubmit={(body) => post(`/api/v1/tasks/${task.id}/response`, body)} />)}{tasks.length === 0 ? <Empty title="No assigned tasks" note="A coordinator will assign a local verification check here." /> : null}</section>}
         </main>
-        <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border bg-card/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden"><Link href="/" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ArrowLeft className="size-4" />Resident</Link><Link href="/verifier" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ShieldCheck className="size-4" />Verifier</Link><Link href="/admin" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ClipboardCheck className="size-4" />Review</Link></nav>
+        <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-card/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden"><Link href="/" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ArrowLeft className="size-4" />Resident</Link><Link href="/verifier" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ShieldCheck className="size-4" />Verifier</Link><Link href="/admin" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><ClipboardCheck className="size-4" />Review</Link><Link href="/responder" className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-center text-xs leading-tight text-muted-foreground"><Siren className="size-4" />Police &amp; Fire</Link></nav>
       </div>
     </div>
   );
@@ -207,6 +219,7 @@ function LiveBuzzerPanel({ onSent }: { onSent: () => Promise<void> }) {
   const [title, setTitle] = useState("");
   const [hazardType, setHazardType] = useState("fire");
   const [severity, setSeverity] = useState("critical");
+  const [audience, setAudience] = useState<"everyone" | "police_and_fire" | "police" | "fire">("everyone");
   const [area, setArea] = useState("");
   const [message, setMessage] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
@@ -220,18 +233,25 @@ function LiveBuzzerPanel({ onSent }: { onSent: () => Promise<void> }) {
     setStatus("");
     setError("");
     try {
-      const result = await apiData<{ notice_id: string; link: string; registered_accounts: number }>("/api/v1/admin/buzzer", {
+      const result = await apiData<{ notice_id: string; link: string; registered_accounts: number; audience: string }>("/api/v1/admin/buzzer", {
         method: "POST",
         body: JSON.stringify({
           title: title.trim(),
           message: message.trim(),
           hazard_type: hazardType,
           severity,
+          audience,
           ...(area.trim() ? { area: area.trim() } : {}),
           ...(sourceUrl.trim() ? { source_url: sourceUrl.trim() } : {}),
         }),
       });
-      setStatus(`Live buzzer broadcast sent! All open devices will buzz within 5 seconds with details and link (${result.link}).`);
+      const statusByAudience: Record<string, string> = {
+        everyone: `Live buzzer broadcast sent! All open devices (plus Police & Fire) will buzz within 5 seconds with details and link (${result.link}).`,
+        police_and_fire: `Dispatch sent to Police & Fire only. They can view it immediately in the responder desk (${result.link}).`,
+        police: `Dispatch sent to Police only. It is queued for the Police desk (${result.link}).`,
+        fire: `Dispatch sent to Fire Dept only. It is queued for the Fire Dept desk (${result.link}).`,
+      };
+      setStatus(statusByAudience[result.audience] ?? statusByAudience.everyone);
       setTitle("");
       setArea("");
       setMessage("");
@@ -255,7 +275,7 @@ function LiveBuzzerPanel({ onSent }: { onSent: () => Promise<void> }) {
             <div>
               <h2 className="text-lg font-semibold">Live emergency buzzer broadcast</h2>
               <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                Triggers the 12-second buzzer and pushes a notification with all details and a clickable link to every connected device within 5 seconds (no user login required).
+                Broadcasts the 12-second buzzer and notification to every connected device plus Police &amp; Fire, or sends a targeted dispatch directly to Police and Fire desks.
               </p>
             </div>
           </div>
@@ -287,7 +307,16 @@ function LiveBuzzerPanel({ onSent }: { onSent: () => Promise<void> }) {
               <option value="moderate">Moderate</option>
             </select>
           </div>
-          <div className="space-y-1.5 sm:col-span-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="buzzer-audience">Audience</Label>
+            <select id="buzzer-audience" value={audience} onChange={(e) => setAudience(e.target.value as "everyone" | "police_and_fire" | "police" | "fire")} className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm">
+              <option value="everyone">Everyone + Police &amp; Fire</option>
+              <option value="police_and_fire">Police &amp; Fire only</option>
+              <option value="police">Police only</option>
+              <option value="fire">Fire Dept only</option>
+            </select>
+          </div>
+          <div className="space-y-1.5">
             <Label htmlFor="buzzer-area">Affected area</Label>
             <Input id="buzzer-area" value={area} onChange={(e) => setArea(e.target.value)} maxLength={200} placeholder="Example: South Delhi, Sector 5" className="min-h-11 bg-background" />
           </div>
@@ -302,7 +331,9 @@ function LiveBuzzerPanel({ onSent }: { onSent: () => Promise<void> }) {
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
             <Button type="submit" variant="destructive" disabled={busy || title.trim().length < 3 || message.trim().length < 5} className="min-h-11 gap-2 px-5">
               <BellRing aria-hidden="true" className="size-4" />
-              {busy ? "Broadcasting…" : "Turn on buzzer & alert all devices"}
+              {busy
+                ? (audience === "everyone" ? "Broadcasting…" : "Sending dispatch…")
+                : (audience === "everyone" ? "Turn on buzzer & alert everyone" : "Send dispatch to Police / Fire")}
             </Button>
             {status ? <p role="status" className="text-sm font-medium text-emerald-800">{status}</p> : null}
             {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
@@ -316,21 +347,35 @@ function LiveBuzzerPanel({ onSent }: { onSent: () => Promise<void> }) {
 function Metric({ label, value, note }: { label: string; value: number; note: string }) { return <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><div className="text-xs font-medium text-muted-foreground">{label}</div><div className="mt-1 text-2xl font-semibold">{value}</div><div className="mt-1 text-xs text-muted-foreground">{note}</div></CardContent></Card>; }
 function Empty({ title, note }: { title: string; note: string }) { return <Card className="rounded-2xl border-dashed shadow-none"><CardContent className="p-5"><h3 className="text-sm font-semibold">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{note}</p></CardContent></Card>; }
 
-function ReportReviewCard({ report, verifiers, onDecision }: { report: Report; verifiers: Verifier[]; onDecision: (body: { decision: string; reason: string; assignee_id?: string }) => void }) {
+function ReportReviewCard({ report, verifiers, onDecision }: { report: Report; verifiers: Verifier[]; onDecision: (body: { decision: string; reason: string; assignee_id?: string }) => Promise<void> | void }) {
   const [reason, setReason] = useState("");
   const [assignee, setAssignee] = useState("");
   const [busy, setBusy] = useState(false);
   const [assignError, setAssignError] = useState("");
-  function decide(decision: "verify" | "reject" | "assign") {
-    if (reason.trim().length < 3) return;
+  const alreadyVerified = report.report_status === "verified";
+  const alreadyRejected = report.report_status === "rejected";
+  const needsNote = reason.trim().length < 3;
+  async function decide(decision: "verify" | "reject" | "assign") {
+    if (needsNote) {
+      setAssignError("Enter a review note (at least 3 characters) first.");
+      return;
+    }
     if (decision === "assign" && !assignee) {
       setAssignError(verifiers.length ? "Select a verifier before assigning this report." : "No verifier accounts are available to assign.");
       return;
     }
     setAssignError("");
-    setBusy(true); onDecision({ decision, reason: reason.trim(), ...(decision === "assign" ? { assignee_id: assignee } : {}) }); setBusy(false);
+    setBusy(true);
+    try {
+      await onDecision({ decision, reason: reason.trim(), ...(decision === "assign" ? { assignee_id: assignee } : {}) });
+    } catch (cause) {
+      setAssignError(cause instanceof Error ? cause.message : "Action could not be completed.");
+    } finally {
+      setBusy(false);
+    }
   }
-  return <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{report.hazard_type.replaceAll("_", " ")} · {report.report_status.replaceAll("_", " ")}</p><h3 className="mt-1 text-base font-semibold">{report.incident_title || "Community report"}</h3></div><Badge variant="outline">Unverified</Badge></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{report.description}</p><p className="mt-3 text-xs text-muted-foreground">Submitted {formatDate(report.submitted_at)} · observed {formatDate(report.observed_at)}{report.latitude != null && report.longitude != null ? ` · ${Number(report.latitude).toFixed(4)}, ${Number(report.longitude).toFixed(4)}` : ""}</p><p className="mt-2 text-xs leading-5 text-muted-foreground">Approving this report verifies it and queues its details for every active account.</p><div className="mt-4 space-y-2"><Label htmlFor={`reason-${report.id}`}>Review note</Label><Textarea id={`reason-${report.id}`} value={reason} onChange={(event) => setReason(event.target.value)} className="min-h-20" placeholder="Record why you verified, rejected, or assigned this report." /></div><div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">{verifiers.length ? <select aria-label="Assign verifier" value={assignee} onChange={(event) => { setAssignee(event.target.value); if (event.target.value) setAssignError(""); }} className="min-h-11 min-w-0 rounded-xl border border-input bg-background px-3 text-sm"><option value="">Assign verifier…</option>{verifiers.map((person) => <option key={person.id} value={person.id}>{person.display_name} · {person.email}</option>)}</select> : <span className="self-center text-xs text-muted-foreground">No verifier accounts assigned</span>}<Button variant="outline" className="min-h-11" disabled={busy || reason.trim().length < 3} onClick={() => decide("assign")}>Assign</Button><Button className="min-h-11" disabled={busy || reason.trim().length < 3} onClick={() => decide("verify")}>Approve & alert all</Button><Button variant="ghost" className="min-h-11" disabled={busy || reason.trim().length < 3} onClick={() => decide("reject")}>Reject</Button></div>{assignError ? <p role="alert" className="mt-2 text-sm text-destructive">{assignError}</p> : null}</CardContent></Card>;
+  const badgeLabel = alreadyVerified ? "Verified" : alreadyRejected ? "Rejected" : report.report_status.replaceAll("_", " ");
+  return <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{report.hazard_type.replaceAll("_", " ")} · {report.report_status.replaceAll("_", " ")}</p><h3 className="mt-1 text-base font-semibold">{report.incident_title || "Community report"}</h3></div><Badge variant="outline" className="capitalize">{badgeLabel}</Badge></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{report.description}</p><p className="mt-3 text-xs text-muted-foreground">Submitted {formatDate(report.submitted_at)} · observed {formatDate(report.observed_at)}{report.latitude != null && report.longitude != null ? ` · ${Number(report.latitude).toFixed(4)}, ${Number(report.longitude).toFixed(4)}` : ""}</p><p className="mt-2 text-xs leading-5 text-muted-foreground">Approving verifies this report, adds it to Alerts &amp; reports, and buzzes all live devices with its headline and link.</p><div className="mt-4 space-y-2"><Label htmlFor={`reason-${report.id}`}>Review note</Label><Textarea id={`reason-${report.id}`} value={reason} onChange={(event) => { setReason(event.target.value); if (event.target.value.trim().length >= 3) setAssignError(""); }} className="min-h-20" placeholder="Record why you verified, rejected, or assigned this report (at least 3 characters)." /></div>{!alreadyVerified && !alreadyRejected && needsNote ? <p className="mt-2 text-xs text-muted-foreground">Type at least 3 characters in the review note above to enable the buttons.</p> : null}<div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">{verifiers.length ? <select aria-label="Assign verifier" value={assignee} onChange={(event) => { setAssignee(event.target.value); if (event.target.value) setAssignError(""); }} className="min-h-11 min-w-0 rounded-xl border border-input bg-background px-3 text-sm"><option value="">Assign verifier…</option>{verifiers.map((person) => <option key={person.id} value={person.id}>{person.display_name} · {person.email}</option>)}</select> : <span className="self-center text-xs text-muted-foreground">No verifier accounts assigned</span>}<Button variant="outline" className="min-h-11" disabled={busy || needsNote || alreadyVerified} onClick={() => { void decide("assign"); }}>Assign</Button><Button className="min-h-11" disabled={busy || needsNote || alreadyVerified || alreadyRejected} onClick={() => { void decide("verify"); }}>{alreadyVerified ? "Approved" : busy ? "Approving…" : "Approve & alert all"}</Button><Button variant="ghost" className="min-h-11" disabled={busy || needsNote || alreadyRejected} onClick={() => { void decide("reject"); }}>{alreadyRejected ? "Rejected" : "Reject"}</Button></div>{assignError ? <p role="alert" className="mt-2 text-sm text-destructive">{assignError}</p> : null}</CardContent></Card>;
 }
 
 function TaskReviewCard({ task, onReview }: { task: Task; onReview: (body: { decision: string; reason: string }) => void }) {

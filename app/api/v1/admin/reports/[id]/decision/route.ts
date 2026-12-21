@@ -4,6 +4,7 @@ import { z } from "zod";
 import { actor } from "../../../../../../../lib/authorization";
 import { database } from "../../../../../../../lib/db";
 import { errorResponse } from "../../../../../../../lib/errors";
+import { sendPushToAll } from "../../../../../../../lib/web-push";
 
 const schema = z.object({
   decision: z.enum(["verify", "reject", "assign"]),
@@ -81,11 +82,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await client.query(`UPDATE incident_reports SET report_status=$2 WHERE id=$1`, [id, status]);
     await client.query(
       `UPDATE incidents
-          SET status=$2,verification_state=$3,
-              title=CASE WHEN $3='verified' THEN $4 ELSE title END,
-              verified_at=CASE WHEN $3='verified' THEN now() ELSE verified_at END,
+          SET status=$2::text,verification_state=$3::text,
+              title=CASE WHEN $3::text='verified' THEN $4::text ELSE title END,
+              verified_at=CASE WHEN $3::text='verified' THEN now() ELSE verified_at END,
               updated_at=now()
-        WHERE id=$1`,
+        WHERE id=$1::uuid`,
       [current.incident_id, input.data.decision === "assign" ? "assigned" : status, input.data.decision === "verify" ? "verified" : input.data.decision === "reject" ? "rejected" : "under_review", headline],
     );
 
@@ -143,7 +144,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       );
       await client.query(
         `INSERT INTO notification_deliveries(notice_id,user_id,channel,idempotency_key,status)
-         SELECT $1,u.id,'web_push',$1::text||':'||u.id::text||':web_push','queued'
+         SELECT $1::uuid,u.id,'web_push',$1::text||':'||u.id::text||':web_push','queued'
            FROM app_users u
            JOIN notification_preferences p ON p.user_id=u.id AND p.web_push_enabled
            JOIN push_subscriptions s ON s.user_id=u.id
@@ -165,6 +166,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       [user.id, id, JSON.stringify({ status: current.report_status }), JSON.stringify({ status, ...(notification ? { notification_id: notification.noticeId, recipients: notification.recipients } : {}) }), input.data.reason],
     );
     await client.query("COMMIT");
+    if (notification && headline) {
+      const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+      const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+      const publicOrigin =
+        process.env.BETTER_AUTH_URL?.trim().replace(/\/$/, "") ||
+        (forwardedProto && forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(request.url).origin);
+      await sendPushToAll({
+        title: headline,
+        body: current.description.slice(0, 200),
+        url: `${publicOrigin}/reports/${id}`,
+        tag: `safesos-${notification.noticeId}`,
+      });
+    }
     return NextResponse.json({ data: { report_id: id, status, ...(notification ? { notification } : {}) } });
   } catch {
     await client?.query("ROLLBACK").catch(() => undefined);

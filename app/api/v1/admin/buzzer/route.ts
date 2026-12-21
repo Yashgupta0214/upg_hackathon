@@ -4,6 +4,7 @@ import { z } from "zod";
 import { actor } from "../../../../../lib/authorization";
 import { database } from "../../../../../lib/db";
 import { errorResponse } from "../../../../../lib/errors";
+import { sendPushToAll } from "../../../../../lib/web-push";
 
 const buzzerSchema = z.object({
   title: z.string().trim().min(3).max(200),
@@ -13,11 +14,19 @@ const buzzerSchema = z.object({
     .enum(["fire", "flood", "heatwave", "air_quality", "water_shortage", "weather", "public_safety", "traffic", "emergency"])
     .default("emergency"),
   severity: z.enum(["critical", "high", "moderate"]).default("high"),
+  audience: z.enum(["everyone", "police", "fire", "police_and_fire"]).default("everyone"),
   source_url: z.string().trim().url().max(2048).refine(
     (value) => /^https?:\/\//i.test(value),
     "Link must start with http:// or https://",
   ).optional(),
 }).strict();
+
+const audienceConfig = {
+  everyone: { prefix: "", noticeType: "emergency_buzzer" },
+  police: { prefix: "[POLICE DISPATCH] ", noticeType: "responder_dispatch" },
+  fire: { prefix: "[FIRE DISPATCH] ", noticeType: "responder_dispatch" },
+  police_and_fire: { prefix: "[RESPONDER DISPATCH] ", noticeType: "responder_dispatch" },
+} as const;
 
 export const runtime = "nodejs";
 
@@ -37,7 +46,10 @@ export async function POST(request: Request) {
     return errorResponse(400, "INVALID_BUZZER_ALERT", "Provide an alert title (3+ chars) and details (5+ chars).");
   }
 
-  const { title, message, area, hazard_type, severity, source_url } = parsed.data;
+  const { title, message, area, hazard_type, severity, audience, source_url } = parsed.data;
+  const { prefix, noticeType } = audienceConfig[audience];
+  const noticeTitle = `${prefix}${title}`;
+  const isPublicBroadcast = audience === "everyone";
   const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
   const publicOrigin =
@@ -53,6 +65,7 @@ export async function POST(request: Request) {
 
   const bodyLines = [
     `Hazard: ${readable(hazard_type)} · Severity: ${severity.toUpperCase()}`,
+    !isPublicBroadcast ? `Audience: ${readable(audience)}` : null,
     area ? `Affected area: ${area}` : null,
     `Issued: ${issuedAt} IST`,
     "",
@@ -66,21 +79,30 @@ export async function POST(request: Request) {
   try {
     client = await database().connect();
     await client.query("BEGIN");
-    const recipients = await client.query<{ ids: string[]; count: number }>(
-      `SELECT COALESCE(array_agg(id ORDER BY id), '{}'::uuid[]) AS ids, count(*)::int AS count
-         FROM app_users
-        WHERE is_active`,
-    );
+    const recipients = isPublicBroadcast
+      ? await client.query<{ ids: string[]; count: number }>(
+        `SELECT COALESCE(array_agg(id ORDER BY id), '{}'::uuid[]) AS ids, count(*)::int AS count
+           FROM app_users
+          WHERE is_active`,
+      )
+      : { rows: [{ ids: [] as string[], count: 0 }] };
     const notice = await client.query<{ id: string; created_at: string }>(
       `INSERT INTO notices(
          notice_type, language, title, body, target_user_ids, status, is_test, source_summary,
          expires_at, created_by, approved_by, approved_at, published_at
        ) VALUES(
-         'emergency_buzzer', 'en-IN', $1, $2, $3, 'published', false, $4::jsonb,
-         now() + interval '24 hours', $5, $5, now(), now()
+         $1, 'en-IN', $2, $3, $4, 'published', false, $5::jsonb,
+         now() + interval '24 hours', $6, $6, now(), now()
        )
        RETURNING id, created_at`,
-      [title, body, recipients.rows[0].ids, JSON.stringify([{ title: linkTitle, source_url: linkUrl }]), user.id],
+      [
+        noticeType,
+        noticeTitle,
+        body,
+        recipients.rows[0].ids,
+        JSON.stringify([{ title: linkTitle, source_url: linkUrl }]),
+        user.id,
+      ],
     );
 
     if (recipients.rows[0].count > 0) {
@@ -100,20 +122,40 @@ export async function POST(request: Request) {
       [
         user.id,
         notice.rows[0].id,
-        JSON.stringify({ hazard_type, severity, area: area ?? null, link: linkUrl, registered_accounts: recipients.rows[0].count }),
-        "Admin activated live emergency buzzer broadcast",
+        JSON.stringify({
+          audience,
+          notice_type: noticeType,
+          hazard_type,
+          severity,
+          area: area ?? null,
+          link: linkUrl,
+          registered_accounts: recipients.rows[0].count,
+        }),
+        isPublicBroadcast
+          ? "Admin activated live emergency buzzer broadcast"
+          : `Admin sent targeted dispatch (${audience})`,
       ],
     );
 
     await client.query("COMMIT");
+    if (isPublicBroadcast) {
+      await sendPushToAll({
+        title: noticeTitle,
+        body: message.slice(0, 200),
+        url: linkUrl,
+        tag: `safesos-${notice.rows[0].id}`,
+      });
+    }
     return NextResponse.json(
       {
         data: {
           notice_id: notice.rows[0].id,
           created_at: notice.rows[0].created_at,
+          audience,
+          notice_type: noticeType,
           link: linkUrl,
           registered_accounts: recipients.rows[0].count,
-          broadcast: true,
+          broadcast: isPublicBroadcast,
         },
       },
       { status: 201, headers: { "Cache-Control": "no-store" } },

@@ -17,6 +17,7 @@ import {
   PhoneCall,
   Search,
   ShieldCheck,
+  Siren,
   Sun,
   Wind,
 } from "lucide-react";
@@ -289,6 +290,7 @@ export function Dashboard() {
           <nav aria-label={copy.operations} className="mt-2 space-y-1">
             <Link href="/reports" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ClipboardList aria-hidden="true" className="size-4" />{copy.residentReports}</Link>
             <button type="button" onClick={() => setChatOpen(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><MessageCircle aria-hidden="true" className="size-4 text-primary" />Ask SafeSOS</button>
+            <Link href="/responder" className="flex items-center gap-3 rounded-xl border border-primary/25 bg-primary/5 px-3 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-sidebar-ring"><Siren aria-hidden="true" className="size-4 text-primary" />Police &amp; Fire</Link>
             <Link href="/admin" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ShieldCheck aria-hidden="true" className="size-4" />Admin desk</Link>
             {profile && isVerifier(profile.role) ? <Link href="/verifier" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><ShieldCheck aria-hidden="true" className="size-4" />{copy.verifierTasks}</Link> : null}
             {profile && isOperator(profile.role) ? <Link href="/admin" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"><Activity aria-hidden="true" className="size-4" />{copy.reviewQueue}</Link> : null}
@@ -392,8 +394,9 @@ export function Dashboard() {
             <div className="mt-4 xl:hidden">
               <DashboardSearch value={searchQuery} onChange={setSearchQuery} placeholder={copy.search} />
             </div>
-            <nav aria-label={copy.operations} className={`mt-3 grid grid-cols-2 gap-1 xl:hidden ${profile && isOperator(profile.role) ? "sm:grid-cols-4" : profile && isVerifier(profile.role) ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+            <nav aria-label={copy.operations} className={`mt-3 grid grid-cols-2 gap-1 xl:hidden ${profile && isOperator(profile.role) ? "sm:grid-cols-5" : profile && isVerifier(profile.role) ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
               <Link href="/reports" className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{copy.residentReports}</Link>
+              <Link href="/responder" className="inline-flex items-center justify-center gap-1 rounded-lg border border-primary/25 bg-primary/5 px-2 py-2 text-center text-xs font-semibold text-foreground hover:bg-primary/10"><Siren aria-hidden="true" className="size-3.5 text-primary" />Police &amp; Fire</Link>
               {profile && isVerifier(profile.role) ? <Link href="/verifier" className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{copy.verifierTasks}</Link> : null}
               {profile && isOperator(profile.role) ? <Link href="/admin" className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{copy.reviewQueue}</Link> : null}
               <Link href={profile ? "/account" : "/sign-in"} className="rounded-lg px-2 py-2 text-center text-xs font-medium text-muted-foreground hover:bg-muted">{profile ? "Account" : "Sign in"}</Link>

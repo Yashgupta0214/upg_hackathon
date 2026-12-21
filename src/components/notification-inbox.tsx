@@ -204,8 +204,29 @@ export function NotificationInbox({ userId }: { userId?: string }) {
     }
     deviceAlertsEnabled.current = true;
     setDeviceAlertsOn(true);
-    setDeviceMessage(`${played ? "12-second buzzer started." : "Buzzer did not start; check device media volume and browser sound settings."} System notifications are enabled for this session. The test notification confirms they can appear on this device.`);
-    await showDeviceNotification({ id: "test", notice_id: "safesos-test", status: "test", created_at: new Date().toISOString(), title: "SafeSOS device alerts enabled", body: "New disaster notices can appear here while SafeSOS is open." });
+    let backgroundPush = false;
+    try {
+      if ("serviceWorker" in navigator && "PushManager" in window) {
+        const reg = (await navigator.serviceWorker.register("/sw.js")) && (await navigator.serviceWorker.ready);
+        const keyResp = await apiData<{ public_key: string }>("/api/v1/push/public-key").catch(() => null);
+        if (keyResp?.public_key) {
+          const base64 = keyResp.public_key.replace(/-/g, "+").replace(/_/g, "/");
+          const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+          const appKey = Uint8Array.from(atob(padded), (ch) => ch.charCodeAt(0));
+          const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey }));
+          await apiData("/api/v1/push/subscriptions", { method: "POST", body: JSON.stringify(sub.toJSON()) });
+          backgroundPush = true;
+        }
+      }
+    } catch { /* Foreground notifications and buzzer remain active even if background push is unconfigured. */ }
+    setDeviceMessage(
+      `${played ? "12-second buzzer started." : "Buzzer did not start; check device media volume and browser sound settings."} ${
+        backgroundPush
+          ? "Background phone push alerts are enabled — you will be alerted even when the tab is closed."
+          : "Phone notifications are enabled while SafeSOS is open. On iPhone, tap Share → Add to Home Screen for lock-screen push."
+      }`,
+    );
+    await showDeviceNotification({ id: "test", notice_id: "safesos-test", status: "test", created_at: new Date().toISOString(), title: "SafeSOS device alerts enabled", body: "New verified reports and emergency buzzers will appear here." });
   }
 
   function toggleSound() {

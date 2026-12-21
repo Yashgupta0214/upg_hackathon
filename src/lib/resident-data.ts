@@ -34,6 +34,16 @@ export type ApiDashboard = {
   broadcasts?: ApiBroadcast[];
 };
 
+function detectOfficialAgency(...texts: Array<string | null | undefined>): "police" | "fire" | null {
+  for (const value of texts) {
+    if (!value) continue;
+    const trimmed = value.trimStart().toUpperCase();
+    if (trimmed.startsWith("[POLICE]")) return "police";
+    if (trimmed.startsWith("[FIRE DEPT]")) return "fire";
+  }
+  return null;
+}
+
 function validHttpUrl(value: unknown): string | undefined {
   if (typeof value !== "string" || !value.trim()) return undefined;
   try {
@@ -192,14 +202,15 @@ export async function loadResidentData(location: ResidentLocation): Promise<Resi
     });
     const broadcastAlerts: DemoAlert[] = (dashboard.broadcasts ?? []).map((notice) => {
       const sourceUrl = Array.isArray(notice.source_summary) ? validHttpUrl(notice.source_summary[0]?.source_url) : undefined;
+      const agency = detectOfficialAgency(notice.title, notice.body);
       return {
         id: notice.id,
         title: notice.title,
         detail: notice.body,
         area: areaLabel,
         category: "source" as const,
-        label: "emergency alert",
-        source: "SafeSOS admin broadcast",
+        label: agency === "police" ? "police" : agency === "fire" ? "fire dept" : "emergency alert",
+        source: agency === "police" ? "Official Police Report" : agency === "fire" ? "Official Fire Dept Report" : "SafeSOS admin broadcast",
         sourceUrl,
         updatedAt: formatDate(notice.created_at),
         issuedAt: formatDate(notice.created_at),
@@ -212,20 +223,25 @@ export async function loadResidentData(location: ResidentLocation): Promise<Resi
       const lat = Number(report.latitude);
       const lon = Number(report.longitude);
       const hasCoords = report.latitude !== null && report.latitude !== undefined && report.longitude !== null && report.longitude !== undefined && Number.isFinite(lat) && Number.isFinite(lon);
+      const agency = detectOfficialAgency(report.headline, report.description);
       return {
         id: report.id,
         title: report.headline || report.category,
         detail: report.description,
         area: hasCoords ? `${lat.toFixed(3)}, ${lon.toFixed(3)}` : areaLabel,
         category: "community" as const,
-        label: report.category.replaceAll("_", " "),
-        source: "Admin-verified community report",
+        label: agency === "police" ? "police" : agency === "fire" ? "fire dept" : report.category.replaceAll("_", " "),
+        source: agency === "police" ? "Official Police Report" : agency === "fire" ? "Official Fire Dept Report" : "Admin-verified community report",
         sourceUrl: `/reports/${report.id}`,
         updatedAt: formatDate(report.verified_at || report.submitted_at),
         issuedAt: formatDate(report.submitted_at || report.observed_at || report.verified_at),
-        expiresAt: "Active · admin verified",
-        guidance: "Admin-verified community report. Open the linked report for details and follow official instructions.",
-        trust: "verified" as const,
+        expiresAt: agency ? "Active · official report" : "Active · admin verified",
+        guidance: agency === "police"
+          ? "Official Police report. Open the linked report for details and follow on-site instructions."
+          : agency === "fire"
+            ? "Official Fire Dept report. Open the linked report for details and follow on-site instructions."
+            : "Admin-verified community report. Open the linked report for details and follow official instructions.",
+        trust: agency ? "official" as const : "verified" as const,
       };
     });
     const seenAlertIds = new Set<string>();
