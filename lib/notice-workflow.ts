@@ -73,12 +73,35 @@ export async function noticeAction(request: Request, id: string, action: NoticeA
       ? await client.query(`UPDATE notices SET status='approved',approved_by=$2,approved_at=now(),updated_at=now() WHERE id=$1 RETURNING id,status`, [id, user!.id])
       : await client.query(`UPDATE notices SET status=$2,published_at=CASE WHEN $2='published' THEN now() ELSE published_at END,updated_at=now() WHERE id=$1 RETURNING id,status`, [id, transition.to]);
 
-    if (action === "queue" && notice.target_user_ids?.length) {
+    if (action === "queue") {
       await client.query(
         `INSERT INTO notification_deliveries(notice_id,user_id,channel,idempotency_key,status)
-         SELECT $1,u.id,'in_app',$1::text||':'||u.id::text||':in_app','queued'
-         FROM app_users u WHERE u.id=ANY($2::uuid[]) AND u.is_active
-         ON CONFLICT(idempotency_key) DO NOTHING`, [id, notice.target_user_ids],
+         SELECT $1,u.id,'in_app',$1::text||':'||u.id::text||':in_app','delivered'
+         FROM notices n JOIN app_users u ON u.is_active
+         WHERE n.id=$1 AND (
+           u.id=ANY(coalesce(n.target_user_ids,'{}'::uuid[]))
+           OR (coalesce(cardinality(n.target_user_ids),0)=0 AND EXISTS (
+             SELECT 1 FROM saved_locations l WHERE l.user_id=u.id AND ST_Intersects(n.target_geometry,l.geom)
+           ))
+         )
+         ON CONFLICT(idempotency_key) DO NOTHING`, [id],
+      );
+      await client.query(`UPDATE notification_deliveries SET delivered_at=now()
+        WHERE notice_id=$1 AND channel='in_app' AND status='delivered' AND delivered_at IS NULL`, [id]);
+      await client.query(
+        `INSERT INTO notification_deliveries(notice_id,user_id,channel,idempotency_key,status)
+         SELECT n.id,u.id,'web_push',n.id::text||':'||u.id::text||':web_push','queued'
+         FROM notices n JOIN app_users u ON u.is_active
+         JOIN notification_preferences p ON p.user_id=u.id AND p.web_push_enabled
+         WHERE n.id=$1 AND (
+           u.id=ANY(coalesce(n.target_user_ids,'{}'::uuid[]))
+           OR (coalesce(cardinality(n.target_user_ids),0)=0 AND EXISTS (
+             SELECT 1 FROM saved_locations l WHERE l.user_id=u.id AND ST_Intersects(n.target_geometry,l.geom)
+           ))
+         )
+           AND (coalesce(cardinality(p.hazard_types),0)=0 OR n.notice_type=ANY(p.hazard_types))
+           AND EXISTS(SELECT 1 FROM push_subscriptions s WHERE s.user_id=u.id)
+         ON CONFLICT(idempotency_key) DO NOTHING`, [id],
       );
     }
     if (action === "cancel") {

@@ -14,7 +14,7 @@ node --env-file=.env.local scripts/migrate.mjs
 pnpm dev
 ```
 
-Demo records are synthetic and labelled. Public source ingestion and provider-backed notifications are not connected. `web/` retains the original Person 1 UI while the integrated version is reviewed.
+Live mode uses official source records only. The NDMA SACHET CAP RSS connector is available as `pnpm worker:sachet`; Web Push uses `pnpm worker:push` after VAPID setup and explicit resident opt-in. AQI time series, local water status, SMS, and other provider channels are not connected. Keep `DEMO_MODE=false` and do not seed the live database.
 
 ## Offline behavior
 

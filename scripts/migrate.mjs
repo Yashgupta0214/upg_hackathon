@@ -1,8 +1,9 @@
 import pg from "pg";
 import { readFile, readdir } from "node:fs/promises";
+import { postgresConnectionOptions } from "../packages/database/postgres-connection-options.mjs";
 
 if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL before applying migrations");
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+const client = new pg.Client(postgresConnectionOptions(process.env.DATABASE_URL));
 await client.connect();
 try {
   await client.query("BEGIN");

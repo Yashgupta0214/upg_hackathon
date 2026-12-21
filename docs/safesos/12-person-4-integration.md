@@ -1,37 +1,35 @@
-# Person 4 demo integration
+# Live alert and notification integration
 
-The worker imports a labelled CAP replay, IMD temperature fixture and CPCB AQI fixture into the SafeSOS database. The Nashik warning has an exercise boundary. The readings include their stations and source links. All fixture records are fictional.
+## Current live source
+
+`pnpm worker:sachet` polls NDMA SACHET's public India CAP feed at `https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml`. The connector follows CAP links only on `sachet.ndma.gov.in`, accepts public Actual alerts, stores source attribution and the original CAP record, and handles updates and cancellations. A verified one-shot run imported 40 current official alerts into Supabase. Current feed items may be for areas outside Delhi or North Maharashtra; SafeSOS must not imply a warning applies locally unless its geometry matches the selected area.
+
+The source connector imports alerts; it does not automatically publish new SafeSOS notices or send pushes. An authorized coordinator must create or review the notice, approve it, and queue it. The worker deliberately excludes test, expired, unapproved, and untargeted notices.
 
 ## Run locally
 
-Use Node 24.24.0, pnpm 12.30.1 and a dedicated PostGIS database. Set `DATABASE_URL` and the web app secrets in `.env.local`. Set `DEMO_MODE=true` for the worker and the demo web app.
+Use Node 24.24.0 and pnpm 12.30.1. Put Supabase's session-pooler URL in ignored `.env.local` with `sslmode=verify-full`. The app uses the checked-in public Supabase root CA at `packages/database/certs/supabase-prod-ca-2021.crt` and verifies the server certificate. Never put database credentials or API keys in the client or commit `.env.local`.
 
 ```powershell
-docker compose up -d db
+pnpm install --frozen-lockfile
 node --env-file=.env.local scripts/migrate.mjs
-pnpm worker:once
-pnpm dev:worker
+pnpm dev
 ```
 
-`worker:once` exits with an error if any enabled fixture fails. `dev:worker` polls every 300 seconds by default. Change the interval with `WORKER_POLL_SECONDS`. An unchanged fixture keeps its original exercise timestamps and record identity across polls. To start a new exercise, use a fresh demo database. To check polling, sign in with an admin or authority account and open `/admin/source-health` or `/api/v1/admin/source-health`.
+Keep `DEMO_MODE=false`. To poll the feed once, run `node --env-file-if-exists=.env.local apps/worker/sachet-cap.mjs --once`. For continuous ingestion, run `pnpm worker:sachet`.
 
-## Rehearsal checklist
+## Browser push
 
-1. Confirm that all three sources show a successful poll.
-2. Open the dashboard API around Nashik at latitude 20.0 and longitude 73.79. Check the labelled heatwave and temperature. Check the AQI near latitude 28.614 and longitude 77.209 in Delhi.
-3. Use a test notice, target a synthetic resident, and have a coordinator approve it through the normal review workflow. Enable the resident's preference for the channel under test.
-4. Run `pnpm worker:demo-delivery web_push NOTICE_ID USER_ID` or substitute `sms`. Each command records a simulation in the audit trail. A repeat produces the same simulated result without a second audit event. The notice stays approved.
+The browser subscription API is authenticated and user-initiated. VAPID keys are generated with `pnpm push:keys -- --write-local`, which writes them to ignored `.env.local` without printing them. Set the same public key, private key, and a monitored `mailto:` subject in the web service and the private push worker. The account page requires the resident to sign in and enable notifications in that browser.
 
-Run `pnpm test:worker` for fixture validation. Set `SAFESOS_WORKER_TEST_DB` to a migrated disposable database to include the ingestion, geographic coverage, source failure, and notification tests.
+Run `pnpm worker:push` as a private, persistent Railway worker. The sender targets only subscribed, opted-in users in the notice's target area and hazard preference. It records provider acceptance as `sent`; it cannot confirm that a device displayed the notification. Browser push needs a network connection at send and receive time, so it cannot guarantee alerts while the recipient has no network. SMS remains disconnected until a provider and its credentials are selected.
 
-## Map and locality handoff
+## Railway services
 
-Call `/api/v1/locations/search?kind=locality&q=Nashik` to find a demo locality center, then request `/api/v1/map/features` for the map bounds. The local catalog covers Nashik and Delhi. The default location search still looks up resources. The demo locality catalog requires `DEMO_MODE=true`.
+Configure the web service with `DATABASE_URL`, Better Auth secrets, `DEMO_MODE=false`, and all three Web Push VAPID variables. Configure two private worker services using the same Supabase `DATABASE_URL`: `pnpm worker:sachet` and `pnpm worker:push`. Set `SACHET_POLL_SECONDS`, `PUSH_DELIVERY_POLL_SECONDS`, and `PUSH_DELIVERY_BATCH_SIZE` only if their defaults need adjustment. Apply database migrations before the services start. Keep credentials in Railway variables, never in Git.
 
-Read `/api/v1/map/config` for the public tile template, visible attribution text and attribution link. The default OpenStreetMap tiles are for interactive viewing. Use normal browser caching and referrer behavior, and keep tile prefetch out of the offline workflow. Set all three `MAP_TILE_*` variables together to use a different public tile provider. Keep provider secrets out of these values. [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/)
+## Current coverage limits
 
-## Railway staging handoff
+SACHET provides live official CAP warnings, but it does not provide every local observation. This connector does not currently ingest an AQI station time series, drought or municipal water-supply status, local fire dispatch, or police traffic/protest feed. Do not show fixture readings as current data. Where the official feed has no matching local alert, show that no matching alert was returned and link users to the source. Do not claim an alert can be delivered with zero network availability.
 
-Use a private worker service in the SafeSOS Railway project with start command `pnpm dev:worker`. Configure `DATABASE_URL` with the staging PostGIS service, use Node 24.24.0, and set `DEMO_MODE=true`. Apply migrations before starting the web and worker processes. The source-health panel reads the shared database and the worker logs one status per source.
-
-Keep production and exercise databases separate. Live feed access, production Web Push and SMS credentials, and a production geocoder are deployment handoffs. The fixture geographies use PostGIS and can be rendered by the existing map features API. Optional Google News discovery belongs in the admin review workflow as an unverified lead.
+The separately labelled fixture worker is for isolated rehearsals only: `DEMO_MODE=true pnpm worker:once` is not a production or live-data command. Never seed fictional records into the live Supabase database.

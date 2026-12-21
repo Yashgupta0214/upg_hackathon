@@ -23,7 +23,7 @@ type Preferences = {
   quiet_hours_end: string | null;
 };
 type Notification = { id: string; title: string; body: string; channel: string; status: string; created_at: string; delivered_at?: string | null };
-const defaults: Preferences = { preferred_language: "en-IN", web_push_enabled: false, sms_enabled: false, hazard_types: ["heatwave", "flood", "air_quality", "fire", "water_shortage", "traffic", "public_safety"], quiet_hours_start: null, quiet_hours_end: null };
+const defaults: Preferences = { preferred_language: "en-IN", web_push_enabled: false, sms_enabled: false, hazard_types: ["heatwave", "weather", "flood", "air_quality", "fire", "water_shortage", "traffic", "public_safety"], quiet_hours_start: null, quiet_hours_end: null };
 
 export function AccountPage() {
   const router = useRouter();
@@ -34,6 +34,8 @@ export function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -51,6 +53,45 @@ export function AccountPage() {
     }).finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, []);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    navigator.serviceWorker.register("/sw.js").then((registration) => registration.pushManager.getSubscription())
+      .then((subscription) => setPushSubscribed(Boolean(subscription))).catch(() => undefined);
+  }, []);
+
+  function decodeVapidKey(value: string) {
+    const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+  }
+
+  async function togglePush() {
+    setPushBusy(true); setError(""); setSaved(false);
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        throw new Error("This browser does not support web notifications.");
+      }
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      const existing = await registration.pushManager.getSubscription();
+      if (existing) {
+        await apiData("/api/v1/push/subscriptions", { method: "DELETE", body: JSON.stringify({ endpoint: existing.endpoint }) });
+        await existing.unsubscribe();
+        setPushSubscribed(false);
+        setPreferences((current) => ({ ...current, web_push_enabled: false }));
+      } else {
+        const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+        if (permission !== "granted") throw new Error("Allow notifications in your browser to receive SafeSOS alerts.");
+        const { public_key } = await apiData<{ public_key: string }>("/api/v1/push/public-key");
+        const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeVapidKey(public_key) });
+        await apiData("/api/v1/push/subscriptions", { method: "POST", body: JSON.stringify(subscription.toJSON()) });
+        setPushSubscribed(true);
+        setPreferences((current) => ({ ...current, web_push_enabled: true }));
+      }
+      setSaved(true);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Browser notifications could not be updated."); }
+    finally { setPushBusy(false); }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,10 +119,10 @@ export function AccountPage() {
       <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
         <Card className="h-fit rounded-2xl border-border shadow-none"><CardContent className="p-5 sm:p-6"><div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><UserRound className="size-5" /></span><div><h2 className="font-semibold">Profile</h2><p className="text-sm text-muted-foreground">Signed-in identity</p></div></div><dl className="mt-5 space-y-4"><div><dt className="text-xs text-muted-foreground">Name</dt><dd className="mt-1 text-sm font-medium">{profile.display_name}</dd></div><div><dt className="text-xs text-muted-foreground">Access role</dt><dd className="mt-1"><Badge variant="outline" className="capitalize">{profile.role}</Badge></dd></div><div><dt className="text-xs text-muted-foreground">Account ID</dt><dd className="mt-1 break-all font-mono text-xs">{profile.id}</dd></div></dl></CardContent></Card>
 
-        <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-5 sm:p-6"><h2 className="font-semibold">Notification preferences</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">These settings are stored on your account. Delivery channels still need a configured notification provider.</p><form onSubmit={save} className="mt-5 space-y-5">
+        <Card className="rounded-2xl border-border shadow-none"><CardContent className="p-5 sm:p-6"><h2 className="font-semibold">Notification preferences</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">In-app notices are available here. Browser push requires server setup and browser permission; SMS is not connected yet.</p><form onSubmit={save} className="mt-5 space-y-5">
           <div className="space-y-2"><Label htmlFor="language">Language</Label><Select value={preferences.preferred_language} onValueChange={(value) => { if (value) setPreferences((current) => ({ ...current, preferred_language: value })); }}><SelectTrigger id="language" className="min-h-11 w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="en-IN">English</SelectItem><SelectItem value="hi-IN">हिन्दी</SelectItem><SelectItem value="mr-IN">मराठी</SelectItem></SelectContent></Select></div>
-          <fieldset className="space-y-2"><legend className="text-sm font-medium">Hazards you want to follow</legend><div className="grid gap-2 sm:grid-cols-2">{[["heatwave", "Heat"], ["flood", "Flooding"], ["air_quality", "Air quality"], ["fire", "Fire"], ["water_shortage", "Water supply"], ["traffic", "Traffic"], ["public_safety", "Public safety"]].map(([value, label]) => <label key={value} className="flex min-h-11 items-center gap-3 rounded-xl border border-border px-3 text-sm"><input type="checkbox" checked={preferences.hazard_types.includes(value)} onChange={(event) => setPreferences((current) => ({ ...current, hazard_types: event.target.checked ? [...current.hazard_types, value] : current.hazard_types.filter((item) => item !== value) }))} className="size-4 accent-[var(--primary)]" />{label}</label>)}</div></fieldset>
-          <div className="grid gap-3 sm:grid-cols-2"><label className="flex min-h-12 items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={preferences.web_push_enabled} onChange={(event) => setPreferences((current) => ({ ...current, web_push_enabled: event.target.checked }))} /><span>Web push preference<small className="mt-1 block text-xs leading-5 text-muted-foreground">Provider setup is not connected yet.</small></span></label><label className="flex min-h-12 items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={preferences.sms_enabled} onChange={(event) => setPreferences((current) => ({ ...current, sms_enabled: event.target.checked }))} /><span>SMS preference<small className="mt-1 block text-xs leading-5 text-muted-foreground">No SMS is sent by this demo.</small></span></label></div>
+          <fieldset className="space-y-2"><legend className="text-sm font-medium">Hazards you want to follow</legend><div className="grid gap-2 sm:grid-cols-2">{[["heatwave", "Heat"], ["weather", "Severe weather"], ["flood", "Flooding"], ["air_quality", "Air quality"], ["fire", "Fire"], ["water_shortage", "Water supply"], ["traffic", "Traffic"], ["public_safety", "Public safety"]].map(([value, label]) => <label key={value} className="flex min-h-11 items-center gap-3 rounded-xl border border-border px-3 text-sm"><input type="checkbox" checked={preferences.hazard_types.includes(value)} onChange={(event) => setPreferences((current) => ({ ...current, hazard_types: event.target.checked ? [...current.hazard_types, value] : current.hazard_types.filter((item) => item !== value) }))} className="size-4 accent-[var(--primary)]" />{label}</label>)}</div></fieldset>
+          <div className="grid gap-3 sm:grid-cols-2"><div className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border p-3 text-sm"><span>Browser alerts<small className="mt-1 block text-xs leading-5 text-muted-foreground">{pushSubscribed ? "This browser is subscribed to SafeSOS push." : "Enable alerts on this browser. Requires internet at delivery time."}</small></span><Button type="button" variant="outline" className="min-h-10 shrink-0" disabled={pushBusy} onClick={togglePush}>{pushBusy ? "Working…" : pushSubscribed ? "Turn off" : "Enable"}</Button></div><label className="flex min-h-12 items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={preferences.sms_enabled} onChange={(event) => setPreferences((current) => ({ ...current, sms_enabled: event.target.checked }))} /><span>SMS preference<small className="mt-1 block text-xs leading-5 text-muted-foreground">No SMS is sent until a provider is selected and configured.</small></span></label></div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="quiet-start">Quiet hours start</Label><Input id="quiet-start" type="time" value={preferences.quiet_hours_start ?? ""} onChange={(event) => setPreferences((current) => ({ ...current, quiet_hours_start: event.target.value || null }))} /></div><div className="space-y-2"><Label htmlFor="quiet-end">Quiet hours end</Label><Input id="quiet-end" type="time" value={preferences.quiet_hours_end ?? ""} onChange={(event) => setPreferences((current) => ({ ...current, quiet_hours_end: event.target.value || null }))} /></div></div>
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}{saved ? <p role="status" className="text-sm text-emerald-800">Preferences saved to your account.</p> : null}<Button disabled={busy} className="min-h-11"><Save className="size-4" />{busy ? "Saving…" : "Save preferences"}</Button>
         </form></CardContent></Card>

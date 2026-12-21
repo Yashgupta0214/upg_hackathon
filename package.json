@@ -10,11 +10,15 @@
     "dev:worker": "node --env-file-if-exists=.env.local apps/worker/index.mjs",
     "worker:once": "node --env-file-if-exists=.env.local apps/worker/index.mjs --once",
     "worker:demo-delivery": "node --env-file-if-exists=.env.local apps/worker/demo-delivery.mjs",
+    "worker:push": "node --env-file-if-exists=.env.local apps/worker/push-delivery.mjs",
+    "worker:sachet": "node --env-file-if-exists=.env.local apps/worker/sachet-cap.mjs",
+    "push:keys": "node scripts/generate-vapid-keys.mjs",
     "test:worker": "node --test apps/worker/worker.test.mjs",
     "build": "next build --webpack && node scripts/copy-standalone-assets.mjs",
     "start": "node .next/standalone/server.js",
     "db:migrate": "node scripts/migrate.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
+    "clear:demo": "node --env-file-if-exists=.env.local scripts/clear-demo-data.mjs",
     "check:openrouter": "node --env-file=.env.local scripts/check-openrouter.mjs",
     "check": "tsc --noEmit",
     "admin:role": "node scripts/set-role.mjs"
@@ -26,6 +30,7 @@
     "better-auth": "1.7.31",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "fast-xml-parser": "5.3.6",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",
     "pg": "8.23.1",
@@ -34,6 +39,7 @@
     "shadcn": "^4.24.1",
     "tailwindcss": "4.3.3",
     "tw-animate-css": "^1.5.0",
+    "web-push": "3.6.7",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -42,6 +48,7 @@
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.2.3",
+    "@types/web-push": "3.6.4",
     "typescript": "7.1.2"
   }
 }
